@@ -3150,14 +3150,14 @@ reales de adopción y `migrate-home` en Deno, Node y Bun; `deno task verify`, `d
 - Se registra en [`ci.md`](ci.md) el fallo `403 OIDC permission denied for this action` de `v0.2.1`
   al publicar `@rorqual/stroma` en npm sin `npm publish` directo habilitado en el Trusted Publisher.
 - Queda documentada como mejora pendiente en [`ci.md`](ci.md) la protección de tags `v*`, la
-  política solo-OIDC en npm y el uso de un *GitHub Environment* con *Required reviewers* en
+  política solo-OIDC en npm y el uso de un _GitHub Environment_ con _Required reviewers_ en
   `.github/workflows/release.yml` para tener una sola aprobación humana para los 11 paquetes.
 
 ## Generalización de `@rorqual/webui` en capas y subpaths tipados (D320)
 
 - **Frontera general y desacoplamiento.** Se separa `@rorqual/webui` de los acoplamientos a chat y
   A2UI: `api.js` retira `sendAction` y expone `request(path, init)` genérico (`web/a2ui/app.js` lo
-  usa para `/a2ui/sessions/:id/actions`); `sse.js` suma *jitter* en backoff y omite `?since=` al
+  usa para `/a2ui/sessions/:id/actions`); `sse.js` suma _jitter_ en backoff y omite `?since=` al
   tener `Last-Event-ID`; `tabs.js` generaliza `settings-tabs.js` con `Home`/`End` y `destroy()`;
   `provider-panel.js` se extrae de `model-catalog.js` con `doc` inyectable, filtro de modelos,
   traducción segura de códigos `ApiError` y corrección de `draft.advanced`; `markdown.css` usa
@@ -3191,8 +3191,8 @@ en 0.
   rutas WSL `\\wsl.localhost\…`). `sandbox/src/mxc.ts` implementa `quoteWin32Argv`,
   `buildMxcRequest` (contrato `1.0.0`, `processcontainer`, UI básica sin clipboard ni inyección,
   `allowDaclMutation: false`, red abierta según D235, `captureDenials` en modo `"block"`),
-  `mxcHostProbeCommand`/`readMxcHostProbeVerdict`, `mxcProbeCommand`/`readMxcVerdict`,
-  `mxcBackend` (`enforcement: "partial"`, firma `[rorqual-mxc: denied]`) y `executeMxcRunner`.
+  `mxcHostProbeCommand`/`readMxcHostProbeVerdict`, `mxcProbeCommand`/`readMxcVerdict`, `mxcBackend`
+  (`enforcement: "partial"`, firma `[rorqual-mxc: denied]`) y `executeMxcRunner`.
 - **Probe en dos pasos y entorno Windows.** `sandbox/src/probe.ts` despacha `"win32"` / `"windows"`
   a `wxc-exec.exe --probe` (rechazando fallback DACL y `wxc-host-prep`) seguido de una corrida real
   en `read-only` vía `mxc-runner`. `rorqual/src/capabilities/shell.ts` aplica coincidencia
@@ -3200,16 +3200,17 @@ en 0.
 - **Puentes `mxc-runner`, resolución automática desde `@microsoft/mxc-sdk` y hosts.**
   `hosts/deno/src/mxc-runner.ts` y `hosts/node/src/mxc-runner.ts` aportan el puerto de I/O sobre
   `Deno.*` y `node:*` (Node y Bun). `@rorqual/harness-node` declara `@microsoft/mxc-sdk` (`^1.2.0`)
-  en `optionalDependencies` y `@rorqual/harness-deno` declara `npm:@microsoft/mxc-sdk@^1.2.0/package.json`
-  en `imports`; `hosts/node/src/mxc-resolve.ts` y `hosts/deno/src/mxc-resolve.ts` resuelven
-  automáticamente `bin/<arch>/wxc-exec.exe` (`RORQUAL_MXC_EXEC` → `@microsoft/mxc-sdk` → `PATH`)
-  sin cargar `koffi` ni `node-pty`. Los hosts añaden `SHELL_ENV_WINDOWS` y `findstr`/`where` en
-  Windows, `denoCommandRunner` usa `taskkill /T /F` en Windows al abortar, y
-  `tools/node/examples.mjs` resuelve rutas con URLs estándar compatibles con Windows.
+  en `optionalDependencies` y `@rorqual/harness-deno` declara
+  `npm:@microsoft/mxc-sdk@^1.2.0/package.json` en `imports`; `hosts/node/src/mxc-resolve.ts` y
+  `hosts/deno/src/mxc-resolve.ts` resuelven automáticamente `bin/<arch>/wxc-exec.exe`
+  (`RORQUAL_MXC_EXEC` → `@microsoft/mxc-sdk` → `PATH`) sin cargar `koffi` ni `node-pty`. Los hosts
+  añaden `SHELL_ENV_WINDOWS` y `findstr`/`where` en Windows, `denoCommandRunner` usa
+  `taskkill /T /F` en Windows al abortar, y `tools/node/examples.mjs` resuelve rutas con URLs
+  estándar compatibles con Windows.
 - **Smoke cross-platform.** `examples/containment-smoke.ts` añade la rama de Windows 11 24H2+ con
   MXC (escritura permitida en workspace, escritura bloqueada fuera con `[sandbox: mxc]` y
-  `[rorqual-mxc: denied]`, `%TEMP%` privado, fallo sin firma con código normal, `read-only` bloqueado
-  y timeout con corte del árbol).
+  `[rorqual-mxc: denied]`, `%TEMP%` privado, fallo sin firma con código normal, `read-only`
+  bloqueado y timeout con corte del árbol).
 
 **Validación.** `sandbox/tests/mxc.test.ts`, `sandbox/tests/probe.test.ts`,
 `rorqual/tests/shell.test.ts` y pruebas de `mxc-runner` y resolución de `@microsoft/mxc-sdk` en
@@ -3218,18 +3219,18 @@ Deno, Node y Bun; `deno task verify`, `deno fmt --check`, `deno lint`, `deno tas
 pasó las 16 comprobaciones (reporte `workspace-write`/`partial`/`mxc`, escritura permitida en
 workspace, bloqueo fuera con `[sandbox: mxc]` y `[rorqual-mxc: denied]`, `%TEMP%` aislado en
 AppContainer, fallo normal `exit 7` sin firma tras filtrar lecturas incidentales y aperturas de
-directorio con barra final en `extractMxcFileDenials`, `read-only` bloqueado y `timeout` cortando
-el árbol en 736 ms). Cierra P37.
+directorio con barra final en `extractMxcFileDenials`, `read-only` bloqueado y `timeout` cortando el
+árbol en 736 ms). Cierra P37.
 
 ## Portabilidad de tareas Deno en Windows, `.gitattributes` y deuda P62
 
 - **`.gitattributes`.** Normaliza los archivos de texto a `eol=lf` (con `eol=crlf` para `*.bat` y
-  `*.cmd`) para que `web/tests/assets.test.ts` y el resto de pruebas no fallen por checkouts CRLF
-  en Windows.
+  `*.cmd`) para que `web/tests/assets.test.ts` y el resto de pruebas no fallen por checkouts CRLF en
+  Windows.
 - **Flags de Deno sin rutas POSIX ni comandos Linux hardcodeados.** `deno.json` (`rorqual`,
   `example:deno:*`), el shebang de `hosts/deno/bin.ts` y la documentación (`README.md`,
-  `hosts/deno/README.md`, `docs/uso-deno.md`, `dev-docs/guia-uso.md`, `dev-docs/confianza.md`)
-  pasan a `--allow-env --allow-net --allow-read --allow-write --allow-run` (sin `--allow-run` en
+  `hosts/deno/README.md`, `docs/uso-deno.md`, `dev-docs/guia-uso.md`, `dev-docs/confianza.md`) pasan
+  a `--allow-env --allow-net --allow-read --allow-write --allow-run` (sin `--allow-run` en
   `example:deno:ask`). Así el CLI funciona en Windows sin rutas `$HOME/...` ni binarios POSIX en los
   flags de Deno, manteniendo la misma postura que Node y Bun; quien quiera una barrera extra de Deno
   puede acotar los flags al instalar.
@@ -3244,10 +3245,9 @@ el árbol en 736 ms). Cierra P37.
 - **Guías de `dev-docs` retiradas.** Se eliminan `dev-docs/guia-uso.md`, `dev-docs/guia-node.md` y
   `dev-docs/guia-bun.md`: conservaban copias operativas desactualizadas de `docs/` (flags Deno con
   rutas fijas, addons retirados, modo `web` inexistente y anclas a secciones que ya no existían).
-  Las guías vigentes son `docs/uso.md`, `docs/uso-deno.md`, `docs/uso-node.md` y
-  `docs/uso-bun.md`; los enlaces de la documentación viva se redirigieron y las menciones
-  históricas de `archive/`, `development-log.md`, `metodologia-historica.md` y
-  `serve-plugin-first.md` no se reescriben.
+  Las guías vigentes son `docs/uso.md`, `docs/uso-deno.md`, `docs/uso-node.md` y `docs/uso-bun.md`;
+  los enlaces de la documentación viva se redirigieron y las menciones históricas de `archive/`,
+  `development-log.md`, `metodologia-historica.md` y `serve-plugin-first.md` no se reescriben.
 - **Sandbox documentado como es.** `README.md`, `docs/capacidades.md`, `docs/plataformas.md` y
   `dev-docs/confianza.md` reflejan `bwrap` en Linux (grado `full`) y Microsoft MXC en Windows 11
   24H2+ (grado `partial`, D321); macOS, Windows 10 y Windows 11 anteriores a 24H2 fallan cerrados.
@@ -3257,8 +3257,8 @@ el árbol en 736 ms). Cierra P37.
   («Transcripción:») y anota la dependencia opcional `@microsoft/mxc-sdk`; `docs/versiones.md`
   incorpora la migración de permisos portables de Deno de `0.2.2`; `docs/uso-deno.md` aclara cuándo
   Deno pregunta permisos; `dev-docs/instalacion-limpia.md` se actualiza a `0.2.2` sin addons y con
-  permisos portables; `dev-docs/distribucion.md` se alinea con `tools/packages.ts` (13 paquetes y
-  21 publicaciones, clientes web incluidos en los arneses, `webui` compartido y MXC opcional);
+  permisos portables; `dev-docs/distribucion.md` se alinea con `tools/packages.ts` (13 paquetes y 21
+  publicaciones, clientes web incluidos en los arneses, `webui` compartido y MXC opcional);
   `examples/README.md` deja de nombrar el modo `web` y los addons, actualiza permisos, home XDG,
   perfiles y flujo de enlace de lanzamiento. Se actualizan enlaces de diseño y notas vivas, y
   `dev-docs/README.md` y `metodologia.md` fijan que las guías de uso viven solo en `docs/`.
@@ -3337,15 +3337,15 @@ nuevos casos de `launcher/tests/a2ui.test.ts` y `web/tests/a2ui.test.ts`.
   cambio de método: no consume `D` ni va al `CHANGELOG`.
 - **Registro de deuda.** Nuevo [`deuda.md`](deuda.md) con las deudas abiertas citadas por los
   documentos vivos, cada una con severidad, dueño, release objetivo y condición de cierre, más las
-  tablas de cerradas y retiradas. Se cierran P9.3, P10.5, P10.6, P13, P14, P16, P21, P29, P30, P37
-  y P61 y se retira P41; el resto de referencias vivas quedan registradas. La ficha de P62 sale de
+  tablas de cerradas y retiradas. Se cierran P9.3, P10.5, P10.6, P13, P14, P16, P21, P29, P30, P37 y
+  P61 y se retira P41; el resto de referencias vivas quedan registradas. La ficha de P62 sale de
   [`confianza.md`](confianza.md) y las notas de diseño conservan el contexto y enlazan al registro.
 - **Documentación auxiliar.** [`AGENTS.md`](../AGENTS.md), [`README.md`](../README.md) y el índice
   de [`dev-docs/`](README.md) apuntan a `deuda.md` y dejan de pedir frentes o cortes; el índice
   retira las filas de `frentes/` y `cortes/`.
 
-**Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` en
-`AGENTS.md`, `README.md`, `dev-docs/README.md`, `dev-docs/confianza.md`, `dev-docs/deuda.md` y
+**Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` en `AGENTS.md`,
+`README.md`, `dev-docs/README.md`, `dev-docs/confianza.md`, `dev-docs/deuda.md` y
 `dev-docs/metodologia.md`, `git diff --check` limpio y enlaces relativos comprobados. No hay cambio
 de código, contrato ni formato persistente. El log se añade sin reformatear entradas anteriores.
 
@@ -3354,8 +3354,8 @@ de código, contrato ni formato persistente. El log se añade sin reformatear en
 - **Evaluación general (`dev-docs/mejoras/eval-agente.md`).** Propuesta no comprometida de
   evaluación de extremo a extremo (tarea × modelo/proveedor × perfil/composición × repetición) con
   workspace y home aislados, comprobaciones ocultas, presupuesto y métricas de éxito, coste,
-  seguridad y fiabilidad de sesión; opt-in fuera de `verify`, con preguntas abiertas **EA1–EA6**.
-  Se distingue de P49, que cubre la autoría de extensiones, y propone compartir runner si se adopta.
+  seguridad y fiabilidad de sesión; opt-in fuera de `verify`, con preguntas abiertas **EA1–EA6**. Se
+  distingue de P49, que cubre la autoría de extensiones, y propone compartir runner si se adopta.
 - **Índice (`dev-docs/README.md`).** Se enlaza junto a las propuestas de perfil `chat` y
   `web_search`.
 
@@ -3375,8 +3375,8 @@ de código, contrato ni formato persistente. El log se añade sin reformatear en
 
 - **Decisión aceptada.** [`decisiones.md`](decisiones.md) registra D325: SDK/harness-first,
   `web-a2ui` como camino dorado de uso y dogfooding, `web-basic` como alternativa minimalista, ACP
-  como integración con editores, CLI como automatización y A2UI como diferenciador. El camino
-  dorado funciona al mismo nivel en Deno, Node y Bun.
+  como integración con editores, CLI como automatización y A2UI como diferenciador. El camino dorado
+  funciona al mismo nivel en Deno, Node y Bun.
 - **Puerta de aceptación.** Se registra el recorrido de seis pasos (arranque limpio, sesión con
   perfil/modo/modelo, tarea real con streaming/tools/aprobaciones/`render_ui`, control y
   persistencia, resultado visible y dogfooding real) y lo que queda fuera de la puerta. No hay
@@ -3407,15 +3407,15 @@ de código, contrato ni formato persistente. El log se añade sin reformatear en
   `launcher/src/launch.ts`, `launcher/src/compose.ts`, `launcher/src/render.ts`).** Se añade
   `--max-execution-mode`; sin él el techo es el modo de ejecución resuelto. El conflicto entre
   `--execution-mode` y el techo es error de uso con salida 2; el default implícito o de perfil por
-  encima del techo se recorta con aviso por diagnóstico, sin que el perfil pueda elevarlo. El
-  techo se transporta a la selección y al store; `--show` lo publica.
+  encima del techo se recorta con aviso por diagnóstico, sin que el perfil pueda elevarlo. El techo
+  se transporta a la selección y al store; `--show` lo publica.
 - **Núcleo y HTTP (`rorqual/src/sessions.ts`, `rorqual/src/http-sessions.ts`,
   `rorqual/src/errors.ts`, `rorqual/src/http-wire.ts`, `rorqual/src/contracts.ts`).** El store
-  rechaza un modo explícito por encima del techo con `mode_exceeds_ceiling` (403) antes de
-  consultar el backend, expone `ceiling` y `available: false` para los modos fuera del techo en
+  rechaza un modo explícito por encima del techo con `mode_exceeds_ceiling` (403) antes de consultar
+  el backend, expone `ceiling` y `available: false` para los modos fuera del techo en
   `GET /execution-modes`, y marca las sesiones existentes por encima con
-  `blocked: { reason, mode, ceiling }` en `list` y `view`. `open`, `run`, `reload`, `fork` y
-  `clone` fallan cerrados sin tocar el `.jsonl`; `delete` sigue funcionando.
+  `blocked: { reason, mode, ceiling }` en `list` y `view`. `open`, `run`, `reload`, `fork` y `clone`
+  fallan cerrados sin tocar el `.jsonl`; `delete` sigue funcionando.
 - **Pruebas.** `rorqual/tests/execution-ceiling.test.ts` cubre el rechazo explícito, el endpoint,
   las sesiones bloqueadas y el `.jsonl` intacto; `launcher/tests/args.test.ts` y
   `launcher/tests/launch.test.ts` cubren la matriz de flags, perfil y avisos; el contrato de
@@ -3426,9 +3426,9 @@ de código, contrato ni formato persistente. El log se añade sin reformatear en
   `dev-docs/confianza.md` reemplaza la postura anterior; `CHANGELOG.md` registra el flag y el
   cambio; `decisiones.md` actualiza el contrato de D324.
 
-**Validación.** `deno task generate:web`, `deno fmt` sobre los archivos tocados, `deno lint` en
-los TypeScript del cambio y `deno task verify` en 0 (Deno, Node y Bun), con pruebas nuevas de
-unidad, contrato HTTP y contrato de plataforma.
+**Validación.** `deno task generate:web`, `deno fmt` sobre los archivos tocados, `deno lint` en los
+TypeScript del cambio y `deno task verify` en 0 (Deno, Node y Bun), con pruebas nuevas de unidad,
+contrato HTTP y contrato de plataforma.
 
 ## Implementación de D326: superficies y versionado en bloque
 
@@ -3437,8 +3437,8 @@ unidad, contrato HTTP y contrato de plataforma.
   clientes web) y en evolución (contrato/kit A2UI y subpaths de `@rorqual/webui`), más la regla de
   versionado en bloque y la permanencia de la serie `0.MINOR.PATCH`. El índice de `docs/` y el
   README describen la guía con las superficies incluidas.
-- **Método (`dev-docs/metodologia.md`).** §8.1 incorpora la clasificación de D326 y §8.2 registra
-  el versionado en bloque de la familia.
+- **Método (`dev-docs/metodologia.md`).** §8.1 incorpora la clasificación de D326 y §8.2 registra el
+  versionado en bloque de la familia.
 - **Decisión (`dev-docs/decisiones.md`).** D326 pasa a cerrada con la verificación documentada. No
   hay cambio de código, contrato ni formato persistente.
 
@@ -3463,8 +3463,8 @@ cambio de sistema ni de código.
   dogfooding real.
 
 **Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` sobre `README.md` y
-`docs/uso.md`, y `git diff --check` limpio. `CHANGELOG.md` no cambia porque no hay cambio de
-sistema ni de código.
+`docs/uso.md`, y `git diff --check` limpio. `CHANGELOG.md` no cambia porque no hay cambio de sistema
+ni de código.
 
 ## Verificación automatizable de la puerta D325
 
@@ -3485,10 +3485,10 @@ sistema ni de código.
 
 ## D325: puerta manual sin pruebas automatizadas
 
-- **Decisión (`decisiones.md`).** La puerta del camino dorado deja de exigir la ejecución de
-  pruebas desde la web y el resultado de pruebas en la web. La verificación se hace de forma manual
-  en Deno, Node y Bun, con registro del dogfooding real y comprobación de `web-basic` y ACP; no se
-  automatiza el recorrido de extremo a extremo porque el modelo no es determinista.
+- **Decisión (`decisiones.md`).** La puerta del camino dorado deja de exigir la ejecución de pruebas
+  desde la web y el resultado de pruebas en la web. La verificación se hace de forma manual en Deno,
+  Node y Bun, con registro del dogfooding real y comprobación de `web-basic` y ACP; no se automatiza
+  el recorrido de extremo a extremo porque el modelo no es determinista.
 - **Alcance.** P62 sigue abierta y sin cambios en [`deuda.md`](deuda.md); deja de bloquear la puerta
   de D325. Los smokes ya ejecutados siguen como evidencia diagnóstica, pero no son requisito de la
   puerta. No hay cambio de código, contrato ni paquete.
@@ -3518,8 +3518,8 @@ sistema ni código.
   variables `GATE_BASE`, `RORQUAL_BIN` y `RORQUAL_HOME` por los comandos de las guías de uso:
   instalación global del CLI publicado por runtime, `cd` a la raíz de Rorqual y `rorqual web-a2ui`
   (o `rorqual-bun`). La limpieza se delega a un estado limpio antes de cada runtime.
-- **Recorrido.** El perfil de aprobación se edita en la ruta XDG estándar del usuario y los pasos
-  de cancelación y reinicio usan solo el workspace, sin variables de entorno artificiales.
+- **Recorrido.** El perfil de aprobación se edita en la ruta XDG estándar del usuario y los pasos de
+  cancelación y reinicio usan solo el workspace, sin variables de entorno artificiales.
 
 **Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` sobre
 `dev-docs/camino-dorado.md`, `deno fmt --check` sobre `README.md` y `docs/uso.md`, y
@@ -3564,8 +3564,8 @@ sistema ni código.
   sin backend local), solicita `authorizeProviderSearch` antes de adjuntar `LlmRequest.webSearch`.
 - **Adaptadores de nivel 1 (`rorqual/src/capabilities/web-search-backends.ts`).** Se implementan
   `braveSearchBackend`, `tavilySearchBackend` y `searxngSearchBackend` sobre `WebFetchPort`, con
-  lectura por stream acotada (`maxResponseBytes`), rechazo de redirects y errores saneados sin
-  fugas de credenciales ni cuerpo crudo, junto con `resolveWebSearchBackend` y
+  lectura por stream acotada (`maxResponseBytes`), rechazo de redirects y errores saneados sin fugas
+  de credenciales ni cuerpo crudo, junto con `resolveWebSearchBackend` y
   `WEB_SEARCH_CREDENTIAL_REFS` (`credentials.json` → env + `RORQUAL_WEB_SEARCH`).
 - **Composiciones, hosts y vistas.** `rorqual/src/composition.ts` monta `webSearch` en
   `capabilities` (y por extensión `a2ui`, `delegating` y `creator`, dejando `minimal` sin tools),
@@ -3577,13 +3577,13 @@ sistema ni código.
 - **Deuda registrada.** **P63** en [`deuda.md`](deuda.md) sigue el paso 2: conectar el respaldo de
   nivel 2 en `openrouter-chat`, `google-interactions`, `openai-responses` y `anthropic-messages`.
 - **Sonda adversarial.** Ejecutada contra el harness real y servidor loopback local (9
-  comprobaciones, guion temporal eliminado al cerrar): redirect con credencial (0 hits al
-  atacante), 401 con secreto en cuerpo, ausencia de secretos en `approval.requested`, flood de
-  2 MiB cortado con `too_large` en 4 ms, descarte de `javascript:`/`file:`/`data:`/credenciales en
-  URL, neutralización de etiquetas `</web_search_results>` inyectadas, bloqueo de llamada directa
-  bajo `deny` y carrera de 5 llamadas concurrentes contra `maxSearchesPerTurn: 2`. La sonda
-  descubrió la carrera del contador por turno antes del primer `await`, cerrada con reserva
-  sincrónica y devolución si la autorización falla o se cancela.
+  comprobaciones, guion temporal eliminado al cerrar): redirect con credencial (0 hits al atacante),
+  401 con secreto en cuerpo, ausencia de secretos en `approval.requested`, flood de 2 MiB cortado
+  con `too_large` en 4 ms, descarte de `javascript:`/`file:`/`data:`/credenciales en URL,
+  neutralización de etiquetas `</web_search_results>` inyectadas, bloqueo de llamada directa bajo
+  `deny` y carrera de 5 llamadas concurrentes contra `maxSearchesPerTurn: 2`. La sonda descubrió la
+  carrera del contador por turno antes del primer `await`, cerrada con reserva sincrónica y
+  devolución si la autorización falla o se cancela.
 - **Validación.** `rorqual/tests/web-search.test.ts` (12 pruebas sin red en Deno y Node),
   `deno task smoke:web-search` (5 comprobaciones HTTP reales), `deno fmt --check`, `deno lint` y
   `deno task verify` en 0 (Deno, Node y Bun).
@@ -3598,9 +3598,56 @@ sistema ni código.
   origen oficial y el modelo admite tools/endpoint, dejando fuera `openai-compatible`, DeepSeek
   sobre plantilla `anthropic` y proxies no oficiales.
 - **Pruebas y smoke.** Se añaden pruebas de cable, guarda de origen y tolerancia de respuesta/stream
-  en los cuatro paquetes (`plugins/providers/{openai,openrouter,google,anthropic}/tests/llm-*.test.ts`)
-  y soporte opt-in de nivel 2 en `examples/web-search-smoke.ts` (`deno task smoke:web-search`).
-  **P63** en [`deuda.md`](deuda.md) se acota a la corrida en vivo con credenciales reales (incluido
-  Anthropic, implementado a ciegas hasta reactivar cuenta).
+  en los cuatro paquetes
+  (`plugins/providers/{openai,openrouter,google,anthropic}/tests/llm-*.test.ts`) y soporte opt-in de
+  nivel 2 en `examples/web-search-smoke.ts` (`deno task smoke:web-search`). **P63** en
+  [`deuda.md`](deuda.md) se acota a la corrida en vivo con credenciales reales (incluido Anthropic,
+  implementado a ciegas hasta reactivar cuenta).
 - **Validación.** `deno fmt --check`, `deno lint`, `deno task smoke:web-search`,
   `deno task publish:dry-run` (10 paquetes JSR) y `deno task verify` en 0 (Deno, Node y Bun).
+
+## Pestaña Buscador en Ajustes de `web-a2ui` y administración `/web-search` (D329)
+
+- **Almacén y administración (`@rorqual/harness`).** Se añaden `webSearchAdmin`,
+  `fileWebSearchConfigStore`, `validateWebSearchConfig` y `parseWebSearchConfig` en
+  `rorqual/src/web-search-admin.ts`, la ruta `homeLayout().webSearch` en `rorqual/src/home.ts` y la
+  entrada `"web-search.json": "config"` en `rorqual/src/home-migrate.ts`. `webSearchProvider`
+  (`rorqual/src/capabilities/web-search.ts`) incorpora `resolve` para leer backend y respaldo de
+  nivel 2 al abrir cada nueva sesión respetando el endurecimiento del perfil.
+- **Rutas HTTP y hosts.** Se implementa `webSearchRoutesComponent` en
+  `rorqual/src/http-web-search.ts` (`GET/PUT/DELETE /web-search`,
+  `PUT/DELETE /web-search/backends/:id/credential`, `POST /web-search/backends/:id/test`), cableado
+  en `launcher/src/modes/web.ts`, `launcher/src/contracts.ts`, `launcher/src/compose.ts`,
+  `hosts/deno/src/root.ts` y `hosts/node/src/root.ts`.
+- **UI de `web-a2ui` y kit.** Se añade la primitiva `.rq-switch` a `web/ui/lib/kit.css` (único
+  cambio en `@rorqual/webui`), se enlaza `/lib/kit.css` en `web/a2ui/index.html` y se agrega la
+  pestaña **Buscador** mediante `web/a2ui/lib/web-search-panel.js` y estilos de disposición en
+  `web/a2ui/styles.css`, regenerando assets con `deno task generate:web`.
+- **Sonda adversarial.** Ejecutada contra el carrier HTTP real con cookies `HttpOnly` y servidor
+  upstream local (7 comprobaciones, guion temporal eliminado): 401 sin cookie, canje de cookie,
+  assets y `.rq-switch` servidos, credencial guardada en `0600` y ausente en respuestas HTTP y
+  `web-search.json`, precedencia `web-search.json` > `RORQUAL_WEB_SEARCH`, rechazo 400 de
+  credenciales embebidas/`file://`/CRLF/`__proto__`, y `testBackend` con 200 OK, redirect 302→403
+  cerrado y upstream 500 sin fuga de cuerpo.
+- **Validación.** `rorqual/tests/web-search-admin.test.ts` (7),
+  `rorqual/tests/http-web-search.test.ts` (3), `web/tests/web-search-ui.test.ts` (4),
+  `web/tests/assets.test.ts`, `deno fmt --check`, `deno lint` y `deno task verify` en 0 (Deno, Node
+  y Bun).
+
+## Recorte de `@rorqual/webui` a primitivas mínimas (D330)
+
+- **Recorte en `@rorqual/webui`.** Se retiran de `web/ui/lib/` los paneles y hojas de Ajustes
+  (`provider-panel.js`, `provider-settings.css`, `theme-settings.js`, `theme-settings.css`,
+  `settings-window.css` y `settings-tabs.js`), se elimina la re-exportación de `provider-panel.js`
+  en `web/ui/lib/model-catalog.js`, se incorporan inline los helpers puros `themeSourceLabel` y
+  `activeThemeSummary` en `web/ui/src/themes.ts` y se acota `web/ui/src/widgets.ts` a `createTabs`.
+- **Propiedad en los clientes.** Los 5 archivos de paneles/estilos de Ajustes pasan a vivir en
+  `web/a2ui/lib/` (servidos bajo `/a2ui/lib/*`, actualizados `web/a2ui/index.html` y
+  `web/a2ui/app.js`) y en `web/basic/lib/` (servidos bajo `/lib/*`), eliminando el import relativo
+  de `ApiError` en `provider-panel.js` para mantenerlo autónomo. `tools/generate-web-assets.ts`
+  regenera `web/ui` (18), `web/basic` (12) y `web/a2ui` (22) sin solapamiento de rutas.
+- **Documentación y pruebas.** Se actualiza `tools/artifact-smoke.ts`, `web/tests/webui.test.ts`,
+  `web/tests/providers-ui.test.ts`, `web/ui/README.md`, `dev-docs/a2ui/kit.md`,
+  `dev-docs/mejoras/webui.md`, `docs/versiones.md` y `CHANGELOG.md` con la nota rupturista.
+- **Validación.** `deno task generate:web`, `deno fmt --check`, `deno lint` y `deno task verify` en
+  0 (Deno, Node y Bun).

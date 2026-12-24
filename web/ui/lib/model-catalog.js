@@ -1,14 +1,6 @@
 /**
- * Helpers puros del catálogo de modelos (`@rorqual/webui`).
- *
- * El panel DOM de administración de proveedores vive separado en `./provider-panel.js` y se
- * re-exporta aquí por compatibilidad con los clientes existentes.
+ * Helpers puros del catálogo de modelos (`@rorqual/webui`, D330).
  */
-export {
-  createProviderPanel,
-  providerDefaultReady,
-  providerErrorMessage,
-} from "./provider-panel.js"
 
 /** Clave de `localStorage`; la versión permite migrar el formato sin adivinar. */
 export const MODEL_CHOICE_KEY = "rorqual.model.v1"

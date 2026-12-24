@@ -109,6 +109,7 @@ Deno.test("home: homeLayout compone las raíces de un home único", () => {
     instructions: "/home/ana/.rorqual/AGENTS.md",
     credentials: "/home/ana/.rorqual/credentials.json",
     providers: "/home/ana/.rorqual/providers.json",
+    webSearch: "/home/ana/.rorqual/web-search.json",
     skills: "/home/ana/.rorqual/skills",
   })
 })
@@ -127,6 +128,7 @@ Deno.test("home: homeLayout respeta el estilo del host", () => {
     instructions: "C:\\Users\\ana\\.rorqual\\AGENTS.md",
     credentials: "C:\\Users\\ana\\.rorqual\\credentials.json",
     providers: "C:\\Users\\ana\\.rorqual\\providers.json",
+    webSearch: "C:\\Users\\ana\\.rorqual\\web-search.json",
     skills: "C:\\Users\\ana\\.rorqual\\skills",
   })
 })
@@ -239,6 +241,7 @@ Deno.test("home: homeLayout y userSkillsRoots separan config y data con HomeRoot
   assertEquals(layout.profiles, "/home/ana/.config/rorqual/profiles")
   assertEquals(layout.credentials, "/home/ana/.config/rorqual/credentials.json")
   assertEquals(layout.providers, "/home/ana/.config/rorqual/providers.json")
+  assertEquals(layout.webSearch, "/home/ana/.config/rorqual/web-search.json")
   assertEquals(layout.instructions, "/home/ana/.config/rorqual/AGENTS.md")
   assertEquals(layout.sessions, "/home/ana/.local/share/rorqual/sessions")
   assertEquals(layout.extensions, "/home/ana/.local/share/rorqual/extensions")

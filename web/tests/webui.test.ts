@@ -18,12 +18,10 @@ import {
   markdownNodes,
 } from "../ui/src/markdown.ts"
 import { activeThemeSummary, THEME_IDS, THEME_ROLES, themeSourceLabel } from "../ui/src/themes.ts"
-import {
-  createProviderPanel,
-  createTabs,
-  providerErrorMessage,
-  renderThemePanel,
-} from "../ui/src/widgets.ts"
+import { createTabs } from "../ui/src/widgets.ts"
+import { assets as uiAssets } from "../ui/mod.ts"
+import { createProviderPanel, providerErrorMessage } from "../a2ui/lib/provider-panel.js"
+import { renderThemePanel } from "../a2ui/lib/theme-settings.js"
 
 /** Nodo DOM mínimo para probar sin navegador ni JSDOM. */
 interface FakeNode {
@@ -648,4 +646,19 @@ Deno.test("webui subpaths: exportaciones programáticas básicas coherentes", ()
     { text: (value: string) => value },
   )
   assertEquals(markdownNodes("**ok**", create).length, 1)
+
+  // D330: @rorqual/webui conserva solo primitivas base; los paneles de Ajustes viven en los clientes.
+  const routes = new Set(uiAssets.map((entry) => entry.route))
+  for (
+    const removed of [
+      "/lib/provider-panel.js",
+      "/lib/provider-settings.css",
+      "/lib/theme-settings.js",
+      "/lib/theme-settings.css",
+      "/lib/settings-window.css",
+      "/lib/settings-tabs.js",
+    ]
+  ) {
+    assert(!routes.has(removed), `@rorqual/webui must not ship ${removed}`)
+  }
 })

@@ -17,9 +17,7 @@ import { ApiError, createApi } from "/lib/api.js"
 import { copyCodeText, enhanceCodeBlocks } from "/lib/code-copy.js"
 import { modeHelp, modeLabel } from "/lib/execution-modes.js"
 import { markdownNodes } from "/lib/markdown.js"
-import { createProviderPanel } from "/lib/provider-panel.js"
 import { createTabs } from "/lib/tabs.js"
-import { renderThemePanel } from "/lib/theme-settings.js"
 import {
   initialRunState,
   reduceRunState,
@@ -35,6 +33,9 @@ import { checkSnapshotSize, MAX_ACTION_BYTES, surfaceOfSnapshot } from "/a2ui/li
 import { createSnapshot } from "/a2ui/lib/a2ui/tree.js"
 import { actionSummary, callSummary, formatInput } from "/a2ui/lib/calls.js"
 import { createSurfaceLifecycle } from "/a2ui/lib/surfaces.js"
+import { createProviderPanel } from "/a2ui/lib/provider-panel.js"
+import { renderThemePanel } from "/a2ui/lib/theme-settings.js"
+import { createWebSearchApi, createWebSearchPanel } from "/a2ui/lib/web-search-panel.js"
 import {
   contextValue,
   deriveTrajectory,
@@ -109,13 +110,16 @@ const els = {
   settingsClose: document.querySelector("#settings-close"),
   settingsDone: document.querySelector("#settings-done"),
   settingsTabProviders: document.querySelector("#settings-tab-providers"),
+  settingsTabSearch: document.querySelector("#settings-tab-search"),
   settingsTabTheme: document.querySelector("#settings-tab-theme"),
   settingsProviders: document.querySelector("#settings-providers"),
+  settingsSearch: document.querySelector("#settings-search"),
   settingsTheme: document.querySelector("#settings-theme"),
   settingsThemeGrid: document.querySelector("#settings-theme-grid"),
   settingsThemeCurrent: document.querySelector("#settings-theme-current"),
   settingsMode: document.querySelector("#settings-mode"),
   providerPanel: document.querySelector("#provider-panel"),
+  webSearchPanel: document.querySelector("#web-search-panel"),
   newSessionDialog: document.querySelector("#new-session-dialog"),
   createMode: document.querySelector("#create-mode"),
   createModeHelp: document.querySelector("#create-mode-help"),
@@ -129,6 +133,7 @@ const state = {
   providersLoaded: false,
   openingSession: false,
   providerPanel: undefined,
+  webSearchPanel: undefined,
   settingsTabs: undefined,
   catalog: undefined,
   renderer: undefined,
@@ -233,13 +238,19 @@ async function boot() {
     },
   })
   els.providerPanel.append(state.providerPanel.element)
+  state.webSearchPanel = createWebSearchPanel({
+    api: createWebSearchApi((path, init) => state.api.request(path, init)),
+  })
+  els.webSearchPanel.append(state.webSearchPanel.element)
   state.settingsTabs = createTabs({
     tabs: {
       providers: { tab: els.settingsTabProviders, panel: els.settingsProviders },
+      search: { tab: els.settingsTabSearch, panel: els.settingsSearch },
       theme: { tab: els.settingsTabTheme, panel: els.settingsTheme },
     },
     onSelect: (name) => {
       if (name === "providers") void state.providerPanel.refresh()
+      if (name === "search") void state.webSearchPanel.refresh()
       if (name === "theme") renderSettingsTheme()
     },
   })

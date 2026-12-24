@@ -7,11 +7,12 @@
     <script src="/lib/theme.js"></script>
     <link rel="stylesheet" href="/lib/tokens.css" />
     <link rel="stylesheet" href="/lib/themes.css" />
+    <link rel="stylesheet" href="/lib/kit.css" />
     <link rel="stylesheet" href="/a2ui/styles.css" />
     <link rel="stylesheet" href="/lib/markdown.css" />
-    <link rel="stylesheet" href="/lib/settings-window.css" />
-    <link rel="stylesheet" href="/lib/theme-settings.css" />
-    <link rel="stylesheet" href="/lib/provider-settings.css" />
+    <link rel="stylesheet" href="/a2ui/lib/settings-window.css" />
+    <link rel="stylesheet" href="/a2ui/lib/theme-settings.css" />
+    <link rel="stylesheet" href="/a2ui/lib/provider-settings.css" />
   </head>
   <body>
     <div class="shell">
@@ -185,6 +186,17 @@
               Proveedores
             </button>
             <button
+              id="settings-tab-search"
+              class="settings-tab"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="settings-search"
+              tabindex="-1"
+            >
+              Buscador
+            </button>
+            <button
               id="settings-tab-theme"
               class="settings-tab"
               type="button"
@@ -203,6 +215,15 @@
             aria-labelledby="settings-tab-providers"
           >
             <div id="provider-panel"></div>
+          </section>
+          <section
+            id="settings-search"
+            class="settings-panel"
+            role="tabpanel"
+            aria-labelledby="settings-tab-search"
+            hidden
+          >
+            <div id="web-search-panel"></div>
           </section>
           <section
             id="settings-theme"

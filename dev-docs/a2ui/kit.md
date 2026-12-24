@@ -5,7 +5,7 @@
 | Estado     | **Vigente.** Especificación del sistema de diseño; el contrato de color está cerrado en v2.                                                  |
 | Ámbito     | El cromo de `web-a2ui` y `web-basic`: tokens de forma, dieciocho roles de color, cinco paletas y dos modos.                                  |
 | No toca    | El renderer y el catálogo A2UI ([`prototipo.md`](prototipo.md)); el tema no viaja al servidor ni forma parte de `createSurface` (A2UI v1.0). |
-| Artefactos | `web/ui/lib/tokens.css`, `web/ui/lib/themes.css`, `web/ui/lib/themes.js`, `web/ui/lib/theme.js`, `web/ui/lib/theme-settings.css`, `web/ui/lib/theme-settings.js`, `web/ui/lib/kit.css`. |
+| Artefactos | `web/ui/lib/tokens.css`, `web/ui/lib/themes.css`, `web/ui/lib/themes.js`, `web/ui/lib/theme.js`, `web/ui/lib/kit.css`.                       |
 
 ## 1. Qué es
 
@@ -27,18 +27,19 @@ El color es el contrato (§3); todo lo demás es forma y no cambia con la paleta
 bloque `:root` en `web/ui/lib/tokens.css` (servido en `/lib/tokens.css`), que comparten `web-a2ui`,
 `web-basic` y cualquier interfaz construida sobre `@rorqual/webui`.
 
-| Familia    | Tokens y valores                                                                                                                         |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Espaciado  | `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 24, `--s6` 32, `--s7` 48 px                                                             |
-| Radios     | `--r1` 6 px (control), `--r2` 10 px (bloque), `--r3` 14 px (tarjeta), `--r-pill` 999 px                                                  |
-| Control    | `--control-h` 38 px, `--control-px` 14 px, `--card-pad` 20 px                                                                            |
+| Familia    | Tokens y valores                                                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Espaciado  | `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 24, `--s6` 32, `--s7` 48 px                                                                              |
+| Radios     | `--r1` 6 px (control), `--r2` 10 px (bloque), `--r3` 14 px (tarjeta), `--r-pill` 999 px                                                                   |
+| Control    | `--control-h` 38 px, `--control-px` 14 px, `--card-pad` 20 px                                                                                             |
 | Tipografía | `--text-xs` 12, `--text-sm` 13, `--text-md` 14, `--text-lg` 16, `--text-xl` 20, `--text-2xl` 26, `--text-3xl` 34 px; `--leading` 1,5; una sans y una mono |
-| Sombras    | `--shadow-1` y `--shadow-2`, dos niveles                                                                                                 |
-| Movimiento | `--fast` 120 ms, `--med` 200 ms, una curva (`--ease`)                                                                                    |
+| Sombras    | `--shadow-1` y `--shadow-2`, dos niveles                                                                                                                  |
+| Movimiento | `--fast` 120 ms, `--med` 200 ms, una curva (`--ease`)                                                                                                     |
 
 `tokens.css` incluye el respaldo de Classic claro para que la página nunca quede sin color si
-`themes.css` no carga. Las primitivas visuales neutras (`.rq-*`) viven aparte en
-`web/ui/lib/kit.css`.
+`themes.css` no carga. Las primitivas visuales neutras (`.rq-*`: botones, campos, entradas,
+selectores, interruptores `.rq-switch`, insignias, banners, tarjetas, diálogos y pestañas) viven
+aparte en `web/ui/lib/kit.css`.
 
 ## 3. Contrato de temas v2
 
@@ -49,13 +50,12 @@ qué invariantes debe cumplir.
 
 Desde `D318` y `D320`, todos los artefactos del contrato viven una sola vez en `@rorqual/webui`:
 
-| Archivo                        | Qué es                                                                                           | Quién lo consume                                        |
-| ------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| `web/ui/lib/tokens.css`        | Tokens de forma, sombras y respaldo de Classic claro.                                            | `/lib/tokens.css` en cualquier cliente.                 |
-| `web/ui/lib/themes.css`        | Variables por `[data-tema][data-theme]` (sirve en `<html>` y en muestras `.theme-swatches`).     | `/lib/themes.css` en cualquier cliente.                 |
-| `web/ui/lib/themes.js`         | `RORQUAL_TEMAS`: roles, paletas con procedencia, tokens y retoques.                              | `/lib/themes.js` y el selector `theme-settings.js`.     |
-| `web/ui/lib/theme.js`          | Script clásico del `<head>`: aplica paleta y preferencia (`system` \| `light` \| `dark`) sin parpadeo. | `/lib/theme.js` en `web-basic`, `web-a2ui` y terceros. |
-| `web/ui/lib/theme-settings.js` | Selector composable de paletas (con swatches CSP-safe) y modo Sistema / Claro / Oscuro.          | `/lib/theme-settings.js` y `@rorqual/webui/widgets`.    |
+| Archivo                 | Qué es                                                                                                 | Quién lo consume                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| `web/ui/lib/tokens.css` | Tokens de forma, sombras y respaldo de Classic claro.                                                  | `/lib/tokens.css` en cualquier cliente.                |
+| `web/ui/lib/themes.css` | Variables por `[data-tema][data-theme]` (sirve en `<html>` y en muestras `.theme-swatches`).           | `/lib/themes.css` en cualquier cliente.                |
+| `web/ui/lib/themes.js`  | `RORQUAL_TEMAS`: roles, paletas con procedencia, tokens y retoques.                                    | `/lib/themes.js` en cualquier cliente.                 |
+| `web/ui/lib/theme.js`   | Script clásico del `<head>`: aplica paleta y preferencia (`system` \| `light` \| `dark`) sin parpadeo. | `/lib/theme.js` en `web-basic`, `web-a2ui` y terceros. |
 
 `themes.css` y los `tokens` de `themes.js` declaran los mismos hex y `web/tests/themes.test.ts`
 verifica su paridad exacta en cada ejecución de `deno task test`.
@@ -148,8 +148,8 @@ Cada entrada de `RORQUAL_TEMAS.themes` declara:
   `data-theme` el modo resuelto, que son decisiones independientes (D297).
 - **`web-basic` y `web-a2ui`.** Ambos cargan `/lib/theme.js` en `<head>` —la CSP no permite scripts
   en línea—, leen `rorqual-tema` y `rorqual-tema-modo` (`system` | `light` | `dark`) y aplican el
-  par antes del primer pintado; en modo `system` reaccionan en vivo a `prefers-color-scheme`. Ambos
-  montan `renderThemePanel` (`/lib/theme-settings.js`) con swatches CSP-safe.
+  par antes del primer pintado; en modo `system` reaccionan en vivo a `prefers-color-scheme`. Cada
+  cliente monta su propio selector `renderThemePanel` con swatches CSP-safe (`D330`).
 - El tema no viaja al servidor: el estado es local del cliente.
 
 ## 5. Cómo cambia

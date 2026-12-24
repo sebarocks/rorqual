@@ -27,7 +27,7 @@ interface AssetSpec {
   readonly contentType: string
 }
 
-/** Capa compartida `/lib/*` en `@rorqual/webui` (D318, D320). */
+/** Capa compartida `/lib/*` en `@rorqual/webui` (D318, D320, D330). */
 const UI: readonly AssetSpec[] = [
   { route: "/lib/api.js", file: "lib/api.js", contentType: JS },
   { route: "/lib/approval.js", file: "lib/approval.js", contentType: JS },
@@ -37,18 +37,12 @@ const UI: readonly AssetSpec[] = [
   { route: "/lib/markdown.css", file: "lib/markdown.css", contentType: CSS },
   { route: "/lib/markdown.js", file: "lib/markdown.js", contentType: JS },
   { route: "/lib/model-catalog.js", file: "lib/model-catalog.js", contentType: JS },
-  { route: "/lib/provider-panel.js", file: "lib/provider-panel.js", contentType: JS },
-  { route: "/lib/provider-settings.css", file: "lib/provider-settings.css", contentType: CSS },
   { route: "/lib/run-state.js", file: "lib/run-state.js", contentType: JS },
   { route: "/lib/session-stream.js", file: "lib/session-stream.js", contentType: JS },
-  { route: "/lib/settings-tabs.js", file: "lib/settings-tabs.js", contentType: JS },
-  { route: "/lib/settings-window.css", file: "lib/settings-window.css", contentType: CSS },
   { route: "/lib/sse.js", file: "lib/sse.js", contentType: JS },
   { route: "/lib/streaming.js", file: "lib/streaming.js", contentType: JS },
   { route: "/lib/tabs.js", file: "lib/tabs.js", contentType: JS },
   { route: "/lib/theme.js", file: "lib/theme.js", contentType: JS },
-  { route: "/lib/theme-settings.css", file: "lib/theme-settings.css", contentType: CSS },
-  { route: "/lib/theme-settings.js", file: "lib/theme-settings.js", contentType: JS },
   { route: "/lib/themes.css", file: "lib/themes.css", contentType: CSS },
   { route: "/lib/themes.js", file: "lib/themes.js", contentType: JS },
   { route: "/lib/tokens.css", file: "lib/tokens.css", contentType: CSS },
@@ -62,6 +56,11 @@ const BASIC: readonly AssetSpec[] = [
   { route: "/styles.css", file: "styles.css", contentType: CSS },
   { route: "/app.js", file: "app.js", contentType: JS },
   { route: "/lib/confirm.js", file: "lib/confirm.js", contentType: JS },
+  { route: "/lib/provider-panel.js", file: "lib/provider-panel.js", contentType: JS },
+  { route: "/lib/provider-settings.css", file: "lib/provider-settings.css", contentType: CSS },
+  { route: "/lib/settings-window.css", file: "lib/settings-window.css", contentType: CSS },
+  { route: "/lib/theme-settings.css", file: "lib/theme-settings.css", contentType: CSS },
+  { route: "/lib/theme-settings.js", file: "lib/theme-settings.js", contentType: JS },
   { route: "/lib/tool-result.js", file: "lib/tool-result.js", contentType: JS },
   { route: "/lib/transcript.js", file: "lib/transcript.js", contentType: JS },
 ]
@@ -92,6 +91,12 @@ const A2UI: readonly AssetSpec[] = [
   { route: "/a2ui/lib/trajectory.js", file: "lib/trajectory.js", contentType: JS },
   { route: "/a2ui/lib/calls.js", file: "lib/calls.js", contentType: JS },
   { route: "/a2ui/lib/surfaces.js", file: "lib/surfaces.js", contentType: JS },
+  { route: "/a2ui/lib/provider-panel.js", file: "lib/provider-panel.js", contentType: JS },
+  { route: "/a2ui/lib/provider-settings.css", file: "lib/provider-settings.css", contentType: CSS },
+  { route: "/a2ui/lib/settings-window.css", file: "lib/settings-window.css", contentType: CSS },
+  { route: "/a2ui/lib/theme-settings.css", file: "lib/theme-settings.css", contentType: CSS },
+  { route: "/a2ui/lib/theme-settings.js", file: "lib/theme-settings.js", contentType: JS },
+  { route: "/a2ui/lib/web-search-panel.js", file: "lib/web-search-panel.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/catalog.js", file: "lib/a2ui/catalog.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/binding.js", file: "lib/a2ui/binding.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/functions.js", file: "lib/a2ui/functions.js", contentType: JS },

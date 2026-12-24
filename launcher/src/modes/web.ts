@@ -29,6 +29,7 @@ import {
   sessionRoutesComponent,
   sseComponent,
   trustComponent,
+  webSearchRoutesComponent,
 } from "@rorqual/harness"
 import { a2uiRoutesComponent } from "../a2ui/routes.ts"
 import type { Composition, FlagSpec, LauncherPorts, Secrets } from "../contracts.ts"
@@ -153,7 +154,17 @@ export function createWebComposition(spec: WebCompositionSpec): Composition<Laun
         throw usageError("--anonymous requires a loopback --hostname")
       }
     },
-    mount: (_ctx, ports, options, secrets, selection, plan, admin) => {
+    mount: (
+      _ctx,
+      ports,
+      options,
+      secrets,
+      selection,
+      plan,
+      admin,
+      _preflightError,
+      searchAdmin,
+    ) => {
       if (ports.serve === undefined) throw missingPortError("serve", spec.name)
       if (ports.assets === undefined) throw missingPortError("assets", spec.name)
       const hostname = String(options.hostname)
@@ -190,6 +201,7 @@ export function createWebComposition(spec: WebCompositionSpec): Composition<Laun
             : { beforeCreate: (next) => requireWebDefault(admin, next.model) },
         ),
         ...(admin === undefined ? [] : [providerRoutesComponent(admin)]),
+        ...(searchAdmin === undefined ? [] : [webSearchRoutesComponent(searchAdmin)]),
         approvalRoutesComponent(),
         approvalRulesRoutesComponent(),
         // Artefactos `mount: "profile"` del perfil seleccionado, sobre el carrier ya montado

@@ -32,6 +32,7 @@ import type {
   StdinPort,
   TerminalPort,
   ToolDefinition,
+  WebSearchAdmin,
 } from "@rorqual/harness"
 
 /**
@@ -331,6 +332,8 @@ export interface Composition<P extends LauncherPorts> {
     providerAdmin?: ProviderAdmin,
     /** Error de preflight diferido para modos con protocolo propio. */
     preflightError?: string,
+    /** Administración de búsqueda web del despliegue; nunca se publica en el árbol. */
+    webSearchAdmin?: WebSearchAdmin,
   ) => readonly Component[] | Promise<readonly Component[]>
   /**
    * Bucle del modo, si lo tiene. Recibe los puertos además de las opciones: un modo one-shot
@@ -436,6 +439,8 @@ export interface RootOptions {
   readonly credentials?: Credentials
   /** Handle de mantenimiento confiable; no es servicio del árbol. */
   readonly providerAdmin?: ProviderAdmin
+  /** Administración de búsqueda web del despliegue; no es servicio del árbol. */
+  readonly webSearchAdmin?: WebSearchAdmin
   readonly tools?: readonly ToolDefinition[]
   readonly events?: {
     readonly onError?: (error: unknown, source: ObserverSource) => void

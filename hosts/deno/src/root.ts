@@ -6,6 +6,7 @@ import {
   credentialService,
   delegatingComposition,
   fileCredentialStore,
+  fileWebSearchConfigStore,
   homeLayout,
   type HomeRoots,
   type InstructionsOptions,
@@ -14,9 +15,9 @@ import {
   llmTransport,
   minimalCompositionEntry,
   resolveUserDirectory,
-  resolveWebSearchBackend,
   type SkillsOptions,
   userSkillsRoots,
+  webSearchAdmin,
 } from "@rorqual/harness"
 import { a2uiComposition, type LaunchLayout, type RootOptions } from "@rorqual/launcher"
 import { providerDeployment } from "@rorqual/providers"
@@ -230,8 +231,27 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     root: home.cache,
     fileSystem: denoSessionFileSystem,
   })
+  const deployment = providerDeployment({
+    home: home?.config,
+    environment: shellEnvironment(),
+    fileSystem: denoCredentialFileSystem,
+    credentials,
+    transport,
+    cache,
+  })
+  const searchAdmin = webSearchAdmin({
+    ...(home === undefined ? {} : {
+      store: fileWebSearchConfigStore({
+        path: home.webSearch,
+        fileSystem: denoCredentialFileSystem,
+      }),
+    }),
+    credentials,
+    environment: shellEnvironment(),
+    models: deployment.models,
+  })
   const webSearch = {
-    resolveBackend: () => resolveWebSearchBackend({ credentials, environment: shellEnvironment() }),
+    resolve: () => searchAdmin.resolveSession(),
   }
   const capabilityOptions = layout === undefined ? undefined : {
     workspace: layout.workspace,
@@ -248,18 +268,10 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     ...(extensionStore === undefined ? {} : { extensionStore }),
   }
 
-  const deployment = providerDeployment({
-    home: home?.config,
-    environment: shellEnvironment(),
-    fileSystem: denoCredentialFileSystem,
-    credentials,
-    transport,
-    cache,
-  })
-
   return {
     models: deployment.models,
     providerAdmin: deployment.admin,
+    webSearchAdmin: searchAdmin,
     transport,
     ...(cache === undefined ? {} : { cache }),
     credentials,

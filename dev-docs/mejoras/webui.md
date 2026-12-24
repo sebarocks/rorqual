@@ -1,12 +1,12 @@
 # `@rorqual/webui` — base general de cliente web, sistema de diseño y widgets
 
-| Campo      | Valor                                                                                                                                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Implementado en primera entrega (`D320`) y abierto a mejoras incrementales.**                                                                                               |
-| Origen     | Revisión de `@rorqual/webui` tras `D318`: el paquete había nacido como depósito de `/lib/*` compartidos entre `web-basic` y `web-a2ui`, con acoplamientos a chat y A2UI.      |
-| Ámbito     | Frontera del paquete, separación en tres capas ortogonales, subpaths programáticos tipados, sistema de diseño general y temas v2.                                             |
-| Decisiones | **`D318`** (cerrada: extracción de `@rorqual/webui`), **`D320`** (generalización por capas y subpaths tipados).                                                               |
-| Documentos | [`../a2ui/kit.md`](../a2ui/kit.md), [`../web-paquetes.md`](../web-paquetes.md), [`web-como-extensiones.md`](web-como-extensiones.md), [`../decisiones.md`](../decisiones.md). |
+| Campo      | Valor                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado     | **Implementado (`D320`, recortado a primitivas mínimas en `D330`) y abierto a mejoras incrementales.**                                                                                |
+| Origen     | Revisión de `@rorqual/webui` tras `D318`: el paquete había nacido como depósito de `/lib/*` compartidos entre `web-basic` y `web-a2ui`, con acoplamientos a chat y A2UI.              |
+| Ámbito     | Frontera del paquete, separación en tres capas ortogonales, subpaths programáticos tipados, sistema de diseño general y temas v2.                                                     |
+| Decisiones | **`D318`** (cerrada: extracción de `@rorqual/webui`), **`D320`** (generalización por capas y subpaths tipados), **`D330`** (recorte de paneles de Ajustes fuera de `@rorqual/webui`). |
+| Documentos | [`../a2ui/kit.md`](../a2ui/kit.md), [`../web-paquetes.md`](../web-paquetes.md), [`web-como-extensiones.md`](web-como-extensiones.md), [`../decisiones.md`](../decisiones.md).         |
 
 ---
 
@@ -17,11 +17,12 @@
 
 - **Qué entra:** piezas fundacionales para construir **cualquier interfaz web** sobre Rorqual
   (dashboards, monitores de ejecuciones, paneles operativos, IDEs web, clientes A2UI o chats):
-  transporte HTTP/SSE, estado de sesión, sistema de diseño base, temas v2 y widgets de
-  infraestructura del harness (proveedores, pestañas, selector de tema).
+  transporte HTTP/SSE, estado de sesión, sistema de diseño base, temas v2 y primitivas interactivas
+  neutras (`createTabs`).
 - **Qué queda fuera:** lógica o layout específicos de conversación —burbujas de mensaje, composer,
-  colas de chat, `followTail` de transcript, recibos de acciones A2UI— aunque dos clientes
-  conversacionales la compartan.
+  colas de chat, `followTail` de transcript, recibos de acciones A2UI— y paneles específicos de
+  Ajustes de los clientes de Rorqual (proveedores, buscador, selector de temas y ventana de Ajustes,
+  retirados de `@rorqual/webui` en `D330`), aunque dos clientes los compartan.
 - **Qué entra solo como utilitario opt-in y neutro:** el renderizado Markdown seguro
   (`@rorqual/webui/markdown`) y la copia de bloques de código, desacoplados de clases de chat
   (`.rq-prose`, `.md-code` en lugar de `.message-content`).
@@ -33,12 +34,12 @@
 Cada capa se puede consumir por separado, tanto vía assets servidos en `/lib/*` como por subpaths
 programáticos tipados (compatibles con navegador, Deno, Node y Bun, sin requerir `lib: ["DOM"]`):
 
-| Capa                             | Subpath                                                                              | Qué contiene                                                                                                                                                                                                                                   | Dependencia de DOM                        |
-| -------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| **Cliente y estado (headless)**  | `@rorqual/webui/client`                                                              | `createApi` (con `request()` genérico, sin rutas A2UI), `SseParser`, `streamEvents` (jitter + `Last-Event-ID`), `createSessionController`, `run-state`, `streaming`, `approval`, `execution-modes`, `model-catalog`                            | Ninguna                                   |
-| **Sistema de diseño y temas v2** | `@rorqual/webui/themes` + CSS (`/lib/tokens.css`, `/lib/themes.css`, `/lib/kit.css`) | Tokens de forma del kit, 18 roles × 5 paletas × 2 modos, modo reactivo `system` (`prefers-color-scheme`), primitivas neutras `.rq-*`                                                                                                           | Solo navegador para CSS y `/lib/theme.js` |
-| **Widgets de infraestructura**   | `@rorqual/webui/widgets`                                                             | `createTabs` (WAI-ARIA con flechas, `Home`/`End` y `destroy()`), `createProviderPanel` (con `doc` inyectable, filtro de modelos y errores seguros por `ApiError.code`), `renderThemePanel` (con swatches CSP-safe y modo Sistema/Claro/Oscuro) | Estructural / inyectable                  |
-| **Markdown (opt-in)**            | `@rorqual/webui/markdown` + `/lib/markdown.css`                                      | `markdownNodes`, `enhanceCodeBlocks`, `copyCodeText` (con respaldo sin `navigator.clipboard`), `.rq-prose` y `.md-code`                                                                                                                        | Estructural / inyectable                  |
+| Capa                             | Subpath                                                                              | Qué contiene                                                                                                                                                                                                        | Dependencia de DOM                        |
+| -------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| **Cliente y estado (headless)**  | `@rorqual/webui/client`                                                              | `createApi` (con `request()` genérico, sin rutas A2UI), `SseParser`, `streamEvents` (jitter + `Last-Event-ID`), `createSessionController`, `run-state`, `streaming`, `approval`, `execution-modes`, `model-catalog` | Ninguna                                   |
+| **Sistema de diseño y temas v2** | `@rorqual/webui/themes` + CSS (`/lib/tokens.css`, `/lib/themes.css`, `/lib/kit.css`) | Tokens de forma del kit, 18 roles × 5 paletas × 2 modos, modo reactivo `system` (`prefers-color-scheme`), primitivas neutras `.rq-*`                                                                                | Solo navegador para CSS y `/lib/theme.js` |
+| **Primitivas interactivas**      | `@rorqual/webui/widgets`                                                             | `createTabs` (WAI-ARIA con flechas, `Home`/`End` y `destroy()`); los paneles específicos de Ajustes viven en `@rorqual/web-a2ui` y `@rorqual/web-basic` (`D330`)                                                    | Estructural / inyectable                  |
+| **Markdown (opt-in)**            | `@rorqual/webui/markdown` + `/lib/markdown.css`                                      | `markdownNodes`, `enhanceCodeBlocks`, `copyCodeText` (con respaldo sin `navigator.clipboard`), `.rq-prose` y `.md-code`                                                                                             | Estructural / inyectable                  |
 
 El entrypoint raíz `@rorqual/webui` conserva sin cambios `{ assets, WebAsset, version }` para los
 arneses CLI (`D317`–`D318`).
@@ -85,6 +86,6 @@ arneses CLI (`D317`–`D318`).
 - **Peso del artefacto npm:** `web/ui/package.json` publica tanto `dist/` (que incluye
   `assets.generated.js` y `dist/lib/*.js`) como `lib/` crudo; revisar si `lib/` debe mantenerse como
   archivos CSS/JS servibles desde disco o si conviene empaquetar solo `dist/` + CSS.
-- **Retirada de alias y helpers legados en un próximo `MINOR`:** `settings-tabs.js` y los helpers de
-  `rorqual.model.v1` en `model-catalog.js` siguen por compatibilidad y pueden deprecarse con aviso
-  cuando no tengan consumidores.
+- **Retirada de helpers legados en un próximo `MINOR`:** `settings-tabs.js` quedó retirado en
+  `D330`; los helpers de `rorqual.model.v1` en `model-catalog.js` siguen por compatibilidad y pueden
+  deprecarse con aviso cuando no tengan consumidores.

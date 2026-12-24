@@ -488,6 +488,7 @@ export {
   type WebSearchBackendRequest,
   webSearchProvider,
   type WebSearchProviderOptions,
+  type WebSearchResolvedConfig,
   webSearchTools,
 } from "./src/capabilities/web-search.ts"
 export {
@@ -832,6 +833,26 @@ export {
   type ProviderRoutePatch,
 } from "./src/provider-admin.ts"
 export { providerRoutesComponent, type ProviderRoutesOptions } from "./src/http-providers.ts"
+export {
+  fileWebSearchConfigStore,
+  type FileWebSearchConfigStoreOptions,
+  parseWebSearchConfig,
+  validateWebSearchConfig,
+  type WebSearchAdmin,
+  webSearchAdmin,
+  type WebSearchAdminOptions,
+  type WebSearchAdminView,
+  type WebSearchBackendStatus,
+  type WebSearchConfig,
+  type WebSearchConfigSource,
+  type WebSearchConfigStore,
+  type WebSearchConfigUpdate,
+  type WebSearchEffectiveStatus,
+  type WebSearchModePreference,
+  type WebSearchProviderFallbackStatus,
+  type WebSearchTestResult,
+} from "./src/web-search-admin.ts"
+export { webSearchRoutesComponent, type WebSearchRoutesOptions } from "./src/http-web-search.ts"
 export {
   type Component,
   Context,

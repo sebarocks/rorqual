@@ -112,6 +112,7 @@ export async function compose<P extends LauncherPorts>(
         plan,
         root.providerAdmin,
         preflightError,
+        root.webSearchAdmin,
       )
     ) {
       await ctx.use(component).await()

@@ -62,6 +62,7 @@ const BUCKETS: Readonly<Record<string, HomeMigrationBucket>> = Object.freeze({
   profiles: "config",
   "credentials.json": "config",
   "providers.json": "config",
+  "web-search.json": "config",
   "AGENTS.md": "config",
   sessions: "data",
   extensions: "data",

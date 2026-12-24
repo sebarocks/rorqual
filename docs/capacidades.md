@@ -30,14 +30,19 @@ cascada; `minimal` permanece sin herramientas.
   - **Tavily:** `TAVILY_API_KEY` o clave `web-search:tavily` en `<config>/credentials.json`.
   - **SearXNG:** `SEARXNG_URL` o clave `web-search:searxng-url` en `<config>/credentials.json`
     (instancia con `format: json` habilitado).
-  - **Selección explícita:** `RORQUAL_WEB_SEARCH=brave|tavily|searxng|none`. Sin definir, se elige
-    el primero configurado en orden `brave → tavily → searxng`.
-- **Nivel 2 (respaldo del proveedor LLM):** sin backend propio, la sesión no registra `web_search` y
-  delega en la búsqueda nativa cuando el `Llm` activo declara `capabilities.webSearch` y la clase
-  `web.search` está autorizada. Los cuatro dialectos oficiales lo soportan sobre su endpoint oficial
-  (`openrouter:web_search`, `google_search`, `web_search` en OpenAI Responses y
-  `web_search_20250305` en Anthropic Messages); las rutas compatibles (`openai-compatible`, DeepSeek
-  o proxies propios) quedan excluidas y degradan cerrado o a nivel 1.
+  - **Selección explícita y preferencia persistente:** puede guardarse desde la pestaña **Buscador**
+    de **Ajustes** en `web-a2ui` (en `<config>/web-search.json`, que prevalece sobre el entorno) o
+    con `RORQUAL_WEB_SEARCH=brave|tavily|searxng|none`. Sin definir, se elige el primero configurado
+    en orden `brave → tavily → searxng`. Los cambios de configuración se aplican en la próxima
+    sesión.
+- **Nivel 2 (respaldo del proveedor LLM):** sin backend propio (o seleccionando _Solo respaldo del
+  proveedor LLM_), la sesión no registra `web_search` y delega en la búsqueda nativa cuando el `Llm`
+  activo declara `capabilities.webSearch` y la clase `web.search` está autorizada. Los cuatro
+  dialectos oficiales lo soportan sobre su endpoint oficial (`openrouter:web_search`,
+  `google_search`, `web_search` en OpenAI Responses y `web_search_20250305` en Anthropic Messages);
+  las rutas compatibles (`openai-compatible`, DeepSeek o proxies propios) quedan excluidas y
+  degradan cerrado o a nivel 1. Desde **Ajustes → Buscador** en `web-a2ui` también puede
+  desactivarse el respaldo de nivel 2 o deshabilitar ambos niveles.
 
 ## Prompt y contexto
 

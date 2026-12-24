@@ -37,7 +37,7 @@ export type HomeRootsSource = "override" | "xdg" | "legacy"
 
 /** Las cuatro raíces XDG del home del harness (D319). */
 export interface HomeRoots {
-  /** Perfiles, credenciales, `providers.json` y `AGENTS.md`. */
+  /** Perfiles, credenciales, `providers.json`, `web-search.json` y `AGENTS.md`. */
   readonly config: string
   /** Sesiones, extensiones, reglas y skills. */
   readonly data: string
@@ -77,6 +77,8 @@ export interface HomeLayout {
   readonly credentials: string
   /** Declaración de rutas de proveedores (`providers.json`). */
   readonly providers: string
+  /** Preferencias de búsqueda web (`web-search.json`). */
+  readonly webSearch: string
   /** Raíz de skills del usuario (M24); el proyecto las busca en el workspace. */
   readonly skills: string
 }
@@ -276,6 +278,7 @@ export function homeLayout(
     instructions: childPath(roots.config, "AGENTS.md", pathStyle),
     credentials: childPath(roots.config, "credentials.json", pathStyle),
     providers: childPath(roots.config, "providers.json", pathStyle),
+    webSearch: childPath(roots.config, "web-search.json", pathStyle),
     skills: childPath(roots.data, "skills", pathStyle),
   }
 }

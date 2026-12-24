@@ -7,6 +7,15 @@ en `dev-docs/`.
 
 ### Añadido
 
+- **Pestaña Buscador en Ajustes de `web-a2ui` y administración `/web-search` (`D329`).**
+  `@rorqual/harness` añade `webSearchAdmin`, `fileWebSearchConfigStore` (`<config>/web-search.json`,
+  sin secretos, prevalece sobre `RORQUAL_WEB_SEARCH`) y `webSearchRoutesComponent`
+  (`GET/PUT/DELETE /web-search`, `PUT/DELETE /web-search/backends/:id/credential` y
+  `POST /web-search/backends/:id/test`). `@rorqual/webui` añade la primitiva `.rq-switch` en
+  `kit.css`, y `web-a2ui` enlaza `/lib/kit.css` y monta la pestaña **Buscador** en Ajustes con
+  soporte para Nivel 1 (Brave Search, Tavily y SearXNG con botón de prueba), Nivel 2 (respaldo
+  nativo del proveedor LLM con diagnóstico del modelo predeterminado) y desactivado; los cambios se
+  aplican en la próxima sesión.
 - **Respaldo nivel 2 de búsqueda web en `@rorqual/providers` (`D328`).** Los cuatro dialectos
   oficiales (`openrouter-chat`, `google-interactions`, `openai-responses` vía `openai-auto` y
   `anthropic-messages`) declaran `capabilities.webSearch: true` exclusivamente sobre su origen
@@ -36,6 +45,15 @@ en `dev-docs/`.
 
 ### Cambios
 
+- **Recorte rupturista de `@rorqual/webui` a primitivas mínimas (`D330`).** Se retiran de
+  `@rorqual/webui` los paneles y hojas específicos de Ajustes (`/lib/provider-panel.js`,
+  `/lib/provider-settings.css`, `/lib/theme-settings.js`, `/lib/theme-settings.css`,
+  `/lib/settings-window.css` y `/lib/settings-tabs.js`), la re-exportación de `provider-panel.js` en
+  `model-catalog.js`, y los exports `createProviderPanel`, `providerDefaultReady`,
+  `providerErrorMessage`, `renderThemePanel` y `createSettingsTabs` de `@rorqual/webui/widgets` (que
+  conserva solo la primitiva genérica `createTabs`). Esos paneles pasan a vivir directamente en
+  `@rorqual/web-a2ui` (bajo `/a2ui/lib/*`) y `@rorqual/web-basic` (bajo `/lib/*`).
+  `@rorqual/webui/themes` conserva `themeSourceLabel` y `activeThemeSummary` como helpers puros.
 - **`--execution-mode` pasa a fijar también el techo implícito (`D324`).** Un despliegue arrancado
   con `--execution-mode read-only` o `workspace-write` ya limita a los clientes autenticados en
   lugar de fijar solo el default de las sesiones nuevas. Sin flags el comportamiento sigue siendo

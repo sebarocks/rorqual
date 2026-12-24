@@ -1,10 +1,10 @@
 # Decisiones
 
-| Campo        | Valor                                                       |
-| ------------ | ----------------------------------------------------------- |
-| Estado       | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito       | D1–D328.                                                    |
-| Fuente       | `development-log.md` y los documentos de cada frente.       |
+| Campo  | Valor                                                       |
+| ------ | ----------------------------------------------------------- |
+| Estado | **Vigente.** Texto completo de las decisiones del proyecto. |
+| Ámbito | D1–D328.                                                    |
+| Fuente | `development-log.md` y los documentos de cada frente.       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
 
@@ -2481,14 +2481,14 @@ publique los artefactos del mapa y la instalación limpia en Deno, Node y Bun pa
 ## Los clientes web son opcionales y el arnés los descubre (D312)
 
 **D312 · `@rorqual/web-basic` y `@rorqual/web-a2ui` son paquetes opcionales de modo y assets; el
-arnés los descubre al arrancar.** (reemplazada por D317) Reemplaza la parte de web de D311. Los dos paquetes se publican en
-JSR y npm, contienen su modo, sus assets y una copia de los compartidos `/lib/*`, y no son
-dependencias de `harness-deno`/`harness-node`. El `bin` intenta importarlos; si están, registra su
-modo y su tabla de assets; si no, el CLI arranca sin esa UI. En npm son peer dependencies
-opcionales; en Deno/JSR el usuario tiene que `deno add jsr:@rorqual/web-basic` (JSR no tiene peer
-opcional). Si los dos están instalados y sus copias de `/lib/*` difieren, el arranque falla cerrado.
-La duplicación es deuda: `@rorqual/webui` será el paquete de los compartidos y los dos dependerán de
-él. El CLI base se publica sin web; P10.6 no queda bloqueado por los assets.
+arnés los descubre al arrancar.** (reemplazada por D317) Reemplaza la parte de web de D311. Los dos
+paquetes se publican en JSR y npm, contienen su modo, sus assets y una copia de los compartidos
+`/lib/*`, y no son dependencias de `harness-deno`/`harness-node`. El `bin` intenta importarlos; si
+están, registra su modo y su tabla de assets; si no, el CLI arranca sin esa UI. En npm son peer
+dependencies opcionales; en Deno/JSR el usuario tiene que `deno add jsr:@rorqual/web-basic` (JSR no
+tiene peer opcional). Si los dos están instalados y sus copias de `/lib/*` difieren, el arranque
+falla cerrado. La duplicación es deuda: `@rorqual/webui` será el paquete de los compartidos y los
+dos dependerán de él. El CLI base se publica sin web; P10.6 no queda bloqueado por los assets.
 
 **Por qué.** El CLI base debe publicarse ya; los assets web eran el último bloqueo de los arneses.
 Hacer la UI opcional saca ese bloqueo, deja el CLI pequeño y permite instalar solo el cliente que se
@@ -2640,13 +2640,14 @@ retiran los addons opcionales.** (cerrada)
 
 **Contexto.** El descubrimiento dinámico de addons (D312) falla de forma distinta al instalar
 globalmente en cada runtime ([`instalacion-global.md`](instalacion-global.md)): `deno install -g` no
-dispone de instalación global de librerías ni de import map compartido, y en npm los `peerDependencies`
-del addon no ven `@rorqual/harness` anidado bajo `harness-node/node_modules`. Pasar las dependencias
-a `dependencies` normales en npm tampoco sirve: duplica `@rorqual/launcher` en `node_modules` y rompe
-`instanceof LauncherError`, el mismo fallo medido al bundlear el modo en un solo `mod.js`
-([`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md) §10.2). Además, ~95 % de
-`web/basic/src/mode.ts` y `web/a2ui/src/mode.ts` es cableado HTTP repetido, y el backend de A2UI ya
-vive en `@rorqual/launcher`. Los addons nunca estuvieron pensados como API para terceros.
+dispone de instalación global de librerías ni de import map compartido, y en npm los
+`peerDependencies` del addon no ven `@rorqual/harness` anidado bajo `harness-node/node_modules`.
+Pasar las dependencias a `dependencies` normales en npm tampoco sirve: duplica `@rorqual/launcher`
+en `node_modules` y rompe `instanceof LauncherError`, el mismo fallo medido al bundlear el modo en
+un solo `mod.js` ([`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md) §10.2).
+Además, ~95 % de `web/basic/src/mode.ts` y `web/a2ui/src/mode.ts` es cableado HTTP repetido, y el
+backend de A2UI ya vive en `@rorqual/launcher`. Los addons nunca estuvieron pensados como API para
+terceros.
 
 **Alternativas.** (1) Parchear D312 por gestor de paquetes: inviable en Deno global y roto por
 duplicación de clases en npm. (2) Convertir los clientes web directamente en cierres de extensión
@@ -2656,36 +2657,37 @@ CLI en 0.2.0 y migrarlos a cierres en 0.4.0 cuando el motor P19 exista en 0.3.0.
 
 **Decisión.** Se adopta la alternativa 3 para 0.2.0. El cableado HTTP común de los modos `web-basic`
 y `web-a2ui` vuelve a `@rorqual/launcher`; `@rorqual/web-basic` y `@rorqual/web-a2ui` pasan a ser
-paquetes puros de assets (`assets`, `version`), sin imports de `@rorqual/harness` ni `@rorqual/launcher`
-y sin `peerDependencies`. `@rorqual/harness-deno` y `@rorqual/harness-node` dependen directamente de
-ellos; `@rorqual/harness` (y el futuro SDK embebido) sigue libre de UI. Se retiran `discoverAddons`,
-`WEB_ADDON_SPECS`, `WebAddon`, `mergeModes` y `modeHints` (reemplaza D312 al implementarse). El
-camino a cierres de extensión queda como arquitectura objetivo en 0.3.0–0.4.0
+paquetes puros de assets (`assets`, `version`), sin imports de `@rorqual/harness` ni
+`@rorqual/launcher` y sin `peerDependencies`. `@rorqual/harness-deno` y `@rorqual/harness-node`
+dependen directamente de ellos; `@rorqual/harness` (y el futuro SDK embebido) sigue libre de UI. Se
+retiran `discoverAddons`, `WEB_ADDON_SPECS`, `WebAddon`, `mergeModes` y `modeHints` (reemplaza D312
+al implementarse). El camino a cierres de extensión queda como arquitectura objetivo en 0.3.0–0.4.0
 ([`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)).
 
 **Consecuencias y lo que se asume.** Una sola orden de instalación global (`deno install -g`,
-`npm install -g`, `bun add -g`) habilita `rorqual web-basic` y `rorqual web-a2ui` con `defaultProfile`
-y sin fricción. El CLI suma ~450 KB de assets estáticos (menos tras D318), sin dependencias externas.
-Extraer el cableado HTTP en `@rorqual/launcher` deja además una superficie pequeña y estable para el
-futuro contrato inyectado `create(runtime)` (E3 en 0.3.0).
+`npm install -g`, `bun add -g`) habilita `rorqual web-basic` y `rorqual web-a2ui` con
+`defaultProfile` y sin fricción. El CLI suma ~450 KB de assets estáticos (menos tras D318), sin
+dependencias externas. Extraer el cableado HTTP en `@rorqual/launcher` deja además una superficie
+pequeña y estable para el futuro contrato inyectado `create(runtime)` (E3 en 0.3.0).
 
 **Verificación.** `deno task verify` en 0 (Deno, Node y Bun: suites compartidas, contrato de
 plataforma y contrato de modos con `web-basic`, `web-a2ui` y `ports.assets`); `deno fmt --check` y
-`deno lint` sobre lo tocado en 0; `deno task smoke:web` en 0 (36 comprobaciones); `deno task build:npm`
-con los 10 paquetes en orden de dependencias; `deno task publish:dry-run` con los 9 paquetes JSR en 0
-sin `--allow-slow-types`; `deno task smoke:artifacts` en 0 (paquetes web sin `mode`, CLI con
-`web-basic` y `web-a2ui`, SDK `@rorqual/harness` sin UI, consumidor TypeScript con `skipLibCheck: false`
-y subpath de Bun). La instalación global publicada se verifica en el corte de release `0.2.0`.
+`deno lint` sobre lo tocado en 0; `deno task smoke:web` en 0 (36 comprobaciones);
+`deno task build:npm` con los 10 paquetes en orden de dependencias; `deno task publish:dry-run` con
+los 9 paquetes JSR en 0 sin `--allow-slow-types`; `deno task smoke:artifacts` en 0 (paquetes web sin
+`mode`, CLI con `web-basic` y `web-a2ui`, SDK `@rorqual/harness` sin UI, consumidor TypeScript con
+`skipLibCheck: false` y subpath de Bun). La instalación global publicada se verifica en el corte de
+release `0.2.0`.
 
-**Compatibilidad.** Rupturista anunciada en `0.2.0`: se retira `launcher/src/addons.ts` y los exports
-`mode` de `@rorqual/web-basic` y `@rorqual/web-a2ui` sin ventana de deprecación (no eran superficie
-pública para terceros). Se registra en `CHANGELOG.md` y `docs/versiones.md`.
+**Compatibilidad.** Rupturista anunciada en `0.2.0`: se retira `launcher/src/addons.ts` y los
+exports `mode` de `@rorqual/web-basic` y `@rorqual/web-a2ui` sin ventana de deprecación (no eran
+superficie pública para terceros). Se registra en `CHANGELOG.md` y `docs/versiones.md`.
 
 **D318 · `@rorqual/webui` reúne los assets compartidos de `/lib/*` de los clientes web.** (cerrada)
 
 **Contexto.** D312 duplicó la porción compartida de `/lib/*` entre `@rorqual/web-basic` y
-`@rorqual/web-a2ui` y añadió una comprobación de igualdad cuerpo a cuerpo en `mergeWebAssets`, dejando
-`@rorqual/webui` como deuda explícita ([`web-paquetes.md`](web-paquetes.md) §4).
+`@rorqual/web-a2ui` y añadió una comprobación de igualdad cuerpo a cuerpo en `mergeWebAssets`,
+dejando `@rorqual/webui` como deuda explícita ([`web-paquetes.md`](web-paquetes.md) §4).
 
 **Alternativas.** (1) Mantener la copia y el chequeo de paridad hasta 0.4.0. (2) Extraer
 `@rorqual/webui` ya en 0.2.0 aprovechando que los paquetes web pasan a ser paquetes puros de assets.
@@ -2695,11 +2697,11 @@ paquete puro de datos (`assets`, `version`) con los módulos y estilos compartid
 `vendor/marked.esm.js` con su licencia). `@rorqual/web-basic` y `@rorqual/web-a2ui` dependen de él y
 dejan de incluir copias propias de `/lib/*`; el mapa sube a 13 paquetes y 21 publicaciones.
 
-**Consecuencias y lo que se asume.** Desaparece la duplicación de `/lib/*` en el repositorio y en los
-artefactos publicados, y el generador `tools/generate-web-assets.ts` deja de copiar archivos de un
-paquete a otro. `@rorqual/webui` queda listo para reutilizarse como dependencia de cierre en 0.4.0.
-La copia del núcleo A2UI en `launcher/src/a2ui/lib/a2ui/` sigue separada hasta que exista un paquete
-de protocolo compartido.
+**Consecuencias y lo que se asume.** Desaparece la duplicación de `/lib/*` en el repositorio y en
+los artefactos publicados, y el generador `tools/generate-web-assets.ts` deja de copiar archivos de
+un paquete a otro. `@rorqual/webui` queda listo para reutilizarse como dependencia de cierre en
+0.4.0. La copia del núcleo A2UI en `launcher/src/a2ui/lib/a2ui/` sigue separada hasta que exista un
+paquete de protocolo compartido.
 
 **Verificación.** Ninguno de los dos clientes contiene copias de los 12 archivos compartidos de
 `/lib/*`; `web/tests/assets.test.ts` verifica que las tres tablas (`webui` 12, `web-basic` 10,
@@ -2723,20 +2725,21 @@ quedan grabados en el lanzador generado: adoptar XDG en 0.2.0 evita que usuarios
 migración para quienes instalen 0.2.0. (3) Adoptar XDG en 0.2.0, antes de la distribución ampliada y
 como base de los cierres en el home (0.3.0).
 
-**Decisión.** Se adopta la alternativa 3 para 0.2.0. Las raíces por defecto pasan a:
-`config` (`$XDG_CONFIG_HOME/rorqual` o `~/.config/rorqual`: perfiles, credenciales, `providers.json`,
+**Decisión.** Se adopta la alternativa 3 para 0.2.0. Las raíces por defecto pasan a: `config`
+(`$XDG_CONFIG_HOME/rorqual` o `~/.config/rorqual`: perfiles, credenciales, `providers.json`,
 `AGENTS.md`), `data` (`$XDG_DATA_HOME/rorqual` o `~/.local/share/rorqual`: sesiones, extensiones,
-reglas, skills), `cache` (`$XDG_CACHE_HOME/rorqual` o `~/.cache/rorqual`: snapshots de proveedores) y
-`state` (`$XDG_STATE_HOME/rorqual` o `~/.local/state/rorqual`, reservada). En Windows se usan
-`%APPDATA%` y `%LOCALAPPDATA%`. `RORQUAL_HOME` prevalece sobre las cuatro raíces y las apunta al mismo
-directorio. Si existe `~/.rorqual` y no hay home XDG poblado, se adopta con aviso visible sin mover
-archivos en el arranque; la migración es la orden explícita `rorqual migrate-home [--dry-run]`, que
-copia cada entrada conocida, falla cerrado ante colisiones antes de escribir y conserva `~/.rorqual`.
+reglas, skills), `cache` (`$XDG_CACHE_HOME/rorqual` o `~/.cache/rorqual`: snapshots de proveedores)
+y `state` (`$XDG_STATE_HOME/rorqual` o `~/.local/state/rorqual`, reservada). En Windows se usan
+`%APPDATA%` y `%LOCALAPPDATA%`. `RORQUAL_HOME` prevalece sobre las cuatro raíces y las apunta al
+mismo directorio. Si existe `~/.rorqual` y no hay home XDG poblado, se adopta con aviso visible sin
+mover archivos en el arranque; la migración es la orden explícita
+`rorqual migrate-home [--dry-run]`, que copia cada entrada conocida, falla cerrado ante colisiones
+antes de escribir y conserva `~/.rorqual`.
 
-**Consecuencias y lo que se asume.** Los datos duraderos, la configuración y la caché quedan separados
-con la convención estándar del sistema operativo y preparados para almacenar cierres en 0.3.0. La
-guía de Deno actualiza `--allow-read` y `--allow-write` a las raíces XDG y `~/.rorqual`. Ningún dato
-de usuarios de 0.1.x se pierde ni se mueve en silencio.
+**Consecuencias y lo que se asume.** Los datos duraderos, la configuración y la caché quedan
+separados con la convención estándar del sistema operativo y preparados para almacenar cierres en
+0.3.0. La guía de Deno actualiza `--allow-read` y `--allow-write` a las raíces XDG y `~/.rorqual`.
+Ningún dato de usuarios de 0.1.x se pierde ni se mueve en silencio.
 
 **Verificación.** `rorqual/tests/home.test.ts` (XDG por defecto, `XDG_*` absolutas/relativas,
 Windows `%APPDATA%`/`%LOCALAPPDATA%`, override `RORQUAL_HOME`, `homeLayout`/`userSkillsRoots` con
@@ -2745,8 +2748,8 @@ preservación del origen y entradas desconocidas, fallo cerrado por colisión/au
 `launcher/tests/{args,layout,launch}.test.ts` y pruebas e2e reales de adopción y `migrate-home` en
 `hosts/deno/tests/modes.test.ts`, `hosts/node/tests/modes.test.ts` y
 `hosts/node/tests/bun/modes.test.ts`; `deno task verify`, `deno fmt --check`, `deno lint`,
-`deno task smoke:web`, `deno task build:npm`, `deno task publish:dry-run` y `deno task smoke:artifacts`
-en 0.
+`deno task smoke:web`, `deno task build:npm`, `deno task publish:dry-run` y
+`deno task smoke:artifacts` en 0.
 
 **Compatibilidad.** Aditiva con adopción del home heredado `~/.rorqual` y comando de migración
 explícito `rorqual migrate-home`; anunciada en `CHANGELOG.md` y `docs/versiones.md`.
@@ -2759,9 +2762,9 @@ harness, no una librería de chat; se organiza en capas ortogonales con subpaths
 **Contexto.** Tras `D318`, `@rorqual/webui` nació como el paquete de `/lib/*` compartidos entre
 `web-basic` y `web-a2ui`. Eso dejó acoplamientos de chat y de A2UI dentro del paquete (`sendAction`
 en `api.js`, `.message-content` en `markdown.css`, estilos de tema dentro de `settings-window.css`,
-helpers legados de `web-basic` junto al panel de proveedores en `model-catalog.js`), tokens de
-forma duplicados en `basic/styles.css` y `a2ui/styles.css`, y un único export raíz (`assets`,
-`version`) que impedía importar el cliente o los widgets desde código en otras aplicaciones web.
+helpers legados de `web-basic` junto al panel de proveedores en `model-catalog.js`), tokens de forma
+duplicados en `basic/styles.css` y `a2ui/styles.css`, y un único export raíz (`assets`, `version`)
+que impedía importar el cliente o los widgets desde código en otras aplicaciones web.
 
 **Alternativas.** (1) Mantener `webui` como cajón de activos internos de `web-basic`/`web-a2ui` y
 esperar a `0.4.0` para abrir subpaths. (2) Convertir `webui` en una librería de componentes de chat.
@@ -2770,29 +2773,31 @@ v2, widgets de infraestructura del harness y markdown opt-in) y publicar sus sub
 manteniendo intacta la raíz de assets.
 
 **Decisión.** Se adopta la alternativa 3 ([`mejoras/webui.md`](mejoras/webui.md)).
-- **Frontera limpia:** `api.js` retira `sendAction` (específico de A2UI) y expone `request(path, init)`
-  genérico; `sse.js` añade *jitter* al backoff y omite `?since=` tras recibir `Last-Event-ID`;
-  `tabs.js` generaliza `settings-tabs.js` (que queda como alias compatible) con soporte `Home`/`End`
-  y `destroy()`; `provider-panel.js` se separa de `model-catalog.js` con `doc` inyectable, filtro de
-  modelos en catálogos largos y mensajes seguros por `ApiError.code`; `markdown.css` pasa a clases
-  neutras (`.rq-prose`, `.md-code`) y `code-copy.js` añade respaldo de portapapeles sin
-  `navigator.clipboard`.
+
+- **Frontera limpia:** `api.js` retira `sendAction` (específico de A2UI) y expone
+  `request(path, init)` genérico; `sse.js` añade _jitter_ al backoff y omite `?since=` tras recibir
+  `Last-Event-ID`; `tabs.js` generaliza `settings-tabs.js` (que queda como alias compatible) con
+  soporte `Home`/`End` y `destroy()`; `provider-panel.js` se separa de `model-catalog.js` con `doc`
+  inyectable, filtro de modelos en catálogos largos y mensajes seguros por `ApiError.code`;
+  `markdown.css` pasa a clases neutras (`.rq-prose`, `.md-code`) y `code-copy.js` añade respaldo de
+  portapapeles sin `navigator.clipboard`.
 - **Sistema de diseño y temas v2:** `tokens.css` centraliza los tokens de forma del kit (eliminando
   el `:root` duplicado en `web-basic` y `web-a2ui`); `kit.css` ofrece primitivas neutras `.rq-*`;
   `theme-settings.css` se separa de `settings-window.css`; `theme.js` y `theme-settings.js` añaden
-  preferencia `system` reactiva (`matchMedia`) y swatches CSP-safe mediante `[data-tema][data-theme]`
-  en `themes.css`.
+  preferencia `system` reactiva (`matchMedia`) y swatches CSP-safe mediante
+  `[data-tema][data-theme]` en `themes.css`.
 - **Capa headless y subpaths programáticos:** se añade `session-stream.js`
   (`createSessionController`, sin DOM) y se publican cuatro subpaths tipados en JSR y npm:
   `@rorqual/webui/client`, `@rorqual/webui/themes`, `@rorqual/webui/markdown` y
   `@rorqual/webui/widgets`, con tipos estructurales que no requieren `lib: ["DOM"]` y publican sin
-  `--allow-slow-types`. El entrypoint raíz `@rorqual/webui` conserva `{ assets, WebAsset, version }`.
+  `--allow-slow-types`. El entrypoint raíz `@rorqual/webui` conserva
+  `{ assets, WebAsset, version }`.
 
 **Consecuencias y lo que se asume.** Cualquier aplicación web sobre `rorqual serve` (dashboard,
 monitor, panel operativo, IDE o chat) puede reutilizar por separado el cliente headless, los tokens/
 temas v2, los widgets de infraestructura o el markdown seguro. Lo específico de chat (composer,
-colas, burbujas, `followTail`) permanece en los shells conversacionales aunque se repita. La
-paridad y contrastes del contrato de temas v2 vuelven a verificarse automáticamente en
+colas, burbujas, `followTail`) permanece en los shells conversacionales aunque se repita. La paridad
+y contrastes del contrato de temas v2 vuelven a verificarse automáticamente en
 `web/tests/themes.test.ts`.
 
 **Verificación.** `deno task verify` en 0 (Deno, Node y Bun: `check`, `check:no-host`,
@@ -2810,8 +2815,8 @@ compatibilidad con las rutas existentes.
 
 ## Sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (D321)
 
-**D321 · El backend de Windows usa Microsoft MXC (`@microsoft/mxc-sdk` / `wxc-exec.exe`) con
-patrón de dos mitades y grado `partial` (cierra P37).** (cerrada)
+**D321 · El backend de Windows usa Microsoft MXC (`@microsoft/mxc-sdk` / `wxc-exec.exe`) con patrón
+de dos mitades y grado `partial` (cierra P37).** (cerrada)
 
 **Contexto.** En la Fase 16 (**D233–D238**), Windows quedó sin backend nativo de contención
 (**P37**) porque compilar y distribuir un helper propio violaba **D238** y abría **P38**. Microsoft
@@ -2822,8 +2827,8 @@ Execution Containers (`microsoft/mxc`, licencia MIT) se distribuye en npm como `
 de ACLs NTFS.
 
 **Alternativas.** (1) Compilar y distribuir un helper propio en Rust/C++ basado en
-`WRITE_RESTRICTED` + ACLs NTFS (reabre **D238** y **P38**, muta DACLs del workspace). (2) Invocar
-la API in-process de `@microsoft/mxc-sdk/v1` (rompe **D233** al acoplar el `CommandRunner` y carga
+`WRITE_RESTRICTED` + ACLs NTFS (reabre **D238** y **P38**, muta DACLs del workspace). (2) Invocar la
+API in-process de `@microsoft/mxc-sdk/v1` (rompe **D233** al acoplar el `CommandRunner` y carga
 bindings nativos `koffi`/`node-pty` con fricción en Deno y Bun). (3) Exigir al usuario descargar
 `wxc-exec.exe` manualmente y ponerlo en `PATH` (contradice cómo se distribuye MXC y degrada la
 instalación del CLI en Windows). (4) Incluir `@microsoft/mxc-sdk` en los arneses y resolver
@@ -2832,18 +2837,21 @@ automáticamente `bin/<arch>/wxc-exec.exe` desde un puente efímero `mxc-runner`
 
 **Decisión.** Se adopta la alternativa 4. `@rorqual/sandbox` incorpora la validación Win32
 (rechazando raíces de volumen, UNC y WSL), la construcción del esquema `1.0.0` (`processcontainer`,
-UI básica sin clipboard ni inyección, `fallback.allowDaclMutation: false`, `telemetry: { enabled:
-false }`, red abierta según **D235**, `captureDenials` en modo `"block"` y sin `timeout` interno
-para conservar el `AbortSignal` de `shell`), el protocolo de probe en dos pasos (`wxc-exec.exe
---probe` + corrida real en `read-only`) y la orquestación pura `executeMxcRunner`. Cada host
-(`hosts/deno`, `hosts/node`) aporta su `mxc-runner` y declara `@microsoft/mxc-sdk` (`^1.2.0`):
-`optionalDependencies` en `@rorqual/harness-node` (instalada por defecto en Node/Bun sin bloquear
-plataformas sin `node-pty`) e import de `npm:@microsoft/mxc-sdk@^1.2.0/package.json` en
-`@rorqual/harness-deno` (cachea el tarball en `DENO_DIR` sin cargar `koffi`/`node-pty` ni correr
-scripts). Orden de resolución: `RORQUAL_MXC_EXEC` → `@microsoft/mxc-sdk/bin/<arch>/wxc-exec.exe` →
-`PATH`. `shell` aplica coincidencia case-insensitive para `envAllowlist` cuando `pathStyle ===
-"win32"`. El grado reportado es `"partial"` (**D236**). Windows 10 y Windows 11 < 24H2 fallan
-cerrado.
+UI básica sin clipboard ni inyección, `fallback.allowDaclMutation: false`,
+`telemetry: { enabled:
+false }`, red abierta según **D235**, `captureDenials` en modo `"block"` y
+sin `timeout` interno para conservar el `AbortSignal` de `shell`), el protocolo de probe en dos
+pasos (`wxc-exec.exe
+--probe` + corrida real en `read-only`) y la orquestación pura
+`executeMxcRunner`. Cada host (`hosts/deno`, `hosts/node`) aporta su `mxc-runner` y declara
+`@microsoft/mxc-sdk` (`^1.2.0`): `optionalDependencies` en `@rorqual/harness-node` (instalada por
+defecto en Node/Bun sin bloquear plataformas sin `node-pty`) e import de
+`npm:@microsoft/mxc-sdk@^1.2.0/package.json` en `@rorqual/harness-deno` (cachea el tarball en
+`DENO_DIR` sin cargar `koffi`/`node-pty` ni correr scripts). Orden de resolución: `RORQUAL_MXC_EXEC`
+→ `@microsoft/mxc-sdk/bin/<arch>/wxc-exec.exe` → `PATH`. `shell` aplica coincidencia
+case-insensitive para `envAllowlist` cuando `pathStyle ===
+"win32"`. El grado reportado es
+`"partial"` (**D236**). Windows 10 y Windows 11 < 24H2 fallan cerrado.
 
 **Consecuencias y lo que se asume.** `@rorqual/sandbox` sigue 100 % libre de APIs de host
 (`check:no-host`) y sin binarios propios, y al instalar el CLI en Windows `wxc-exec.exe` ya queda
@@ -2859,8 +2867,8 @@ evita romper entornos restringidos si falla un postinstall de `node-pty`. **P37 
 `sandbox/tests/probe.test.ts`, prueba de `envAllowlist` Win32 en `rorqual/tests/shell.test.ts`,
 pruebas de `mxc-runner` y resolución automática de `@microsoft/mxc-sdk` en los tres arneses,
 `deno task verify`, `deno fmt --check`, `deno lint`, `deno task build:npm` y
-`deno task publish:dry-run` en 0 en Linux, más corrida verde de `deno task smoke:containment`
-(16 comprobaciones: escritura en workspace, bloqueo fuera con `[sandbox: mxc]` y
+`deno task publish:dry-run` en 0 en Linux, más corrida verde de `deno task smoke:containment` (16
+comprobaciones: escritura en workspace, bloqueo fuera con `[sandbox: mxc]` y
 `[rorqual-mxc: denied]`, `%TEMP%` aislado en AppContainer, fallo normal `exit 7` sin firma,
 `read-only` bloqueado y `timeout` matando el árbol en 736 ms) en Windows 11 24H2+ real.
 
@@ -2872,20 +2880,19 @@ pruebas de `mxc-runner` y resolución automática de `@microsoft/mxc-sdk` en los
 **D322 · A2UI conserva JSON directo como formato de inferencia con prompt y errores accionables, y
 el cliente re-monta abajo una superficie congelada cuando el agente la actualiza.** (cerrada)
 
-**Contexto.** Una sesión real en `web-a2ui` con `deepseek-flash` destapó dos fallos de contrato:
-(1) tras dispararse una `action.event`, el cliente congelaba la superficie y descartaba cualquier
+**Contexto.** Una sesión real en `web-a2ui` con `deepseek-flash` destapó dos fallos de contrato: (1)
+tras dispararse una `action.event`, el cliente congelaba la superficie y descartaba cualquier
 `updateComponents`/`updateDataModel` posterior con un aviso gris mientras el host seguía aceptando
 el lote como válido, rompiendo los flujos multi-turno sobre un mismo `surfaceId`; y (2) el modelo
 produjo cinco rechazos de validación consecutivos en piezas que `launcher/src/a2ui/prompt.ts` no
 documentaba (`updateDataModel` con `path`/`value` en lugar de `dataModel`, `@checks` con
-`{ condition, message }`, y los tipos internos de `KeyValue.rows` y `Select.options`), agravados
-por errores de `protocol.js`/`surface.js` que no indicaban las claves permitidas ni la forma
-esperada.
+`{ condition, message }`, y los tipos internos de `KeyValue.rows` y `Select.options`), agravados por
+errores de `protocol.js`/`surface.js` que no indicaban las claves permitidas ni la forma esperada.
 
 **Alternativas.** (1) Rechazar desde el host toda actualización a superficies congeladas y obligar
-al modelo a emitir nuevos `surfaceId` por turno (contradice el contrato estándar de A2UI v1.0,
-donde los agentes actualizan la misma superficie tras una acción, y choca con `maxSurfaces: 4`).
-(2) Sustituir o duplicar el JSON directo de `render_ui` con un DSL compacto como **A2UI Express**
+al modelo a emitir nuevos `surfaceId` por turno (contradice el contrato estándar de A2UI v1.0, donde
+los agentes actualizan la misma superficie tras una acción, y choca con `maxSurfaces: 4`). (2)
+Sustituir o duplicar el JSON directo de `render_ui` con un DSL compacto como **A2UI Express**
 (introduce un compilador propio antes de medir el rendimiento del JSON directo bien documentado y
 reduce compatibilidad con modelos pequeños o rápidos en OpenRouter). (3) Conservar JSON directo
 endureciendo el prompt y los mensajes de error del validador, y hacer que el cliente re-monte una
@@ -2894,10 +2901,10 @@ congelada, preservando arriba el bloque congelado como registro histórico.
 
 **Decisión.** Se adopta la alternativa 3. En el cliente (`web/a2ui/lib/surfaces.js` y
 `web/a2ui/app.js`), el ciclo de vida de superficies en el transcript distingue cuatro transiciones
-aplicadas tanto en vivo como en replay cronológico: una superficie viva se actualiza en su sitio
-sin remontar; una superficie congelada por acción permanece inerte arriba y, si recibe
-`updateComponents` o `updateDataModel` sobre el mismo `surfaceId`, monta una nueva instancia viva
-en el turno actual; y `deleteSurface` retira del DOM una superficie viva pero solo desvincula una
+aplicadas tanto en vivo como en replay cronológico: una superficie viva se actualiza en su sitio sin
+remontar; una superficie congelada por acción permanece inerte arriba y, si recibe
+`updateComponents` o `updateDataModel` sobre el mismo `surfaceId`, monta una nueva instancia viva en
+el turno actual; y `deleteSurface` retira del DOM una superficie viva pero solo desvincula una
 congelada para conservar el historial. En el host y núcleo (`launcher/src/a2ui/prompt.ts`,
 `web/a2ui/lib/a2ui/protocol.js`, `web/a2ui/lib/a2ui/surface.js`), el prompt documenta explícitamente
 los cuatro sobres, la forma de `@checks`, `Action` y los campos de `KeyValue.rows`/`Select.options`
@@ -2909,10 +2916,10 @@ sin compromiso.
 **Consecuencias y lo que se asume.** Conviven los flujos _one-shot_ (la tarjeta se congela y no
 vuelve a abrirse) y los multi-turno sobre un mismo `surfaceId` sin pedirle reglas especiales al
 modelo ni agotar el límite de 4 superficies vivas; al recargar, cada `uiSnapshot` congela la
-instancia de su turno en orden cronológico y deja viva la última si hubo actualización posterior.
-Se asume que el formato de inferencia sigue siendo JSON directo estándar A2UI v1.0; solo si
-pruebas reales con varios modelos muestran fricción por verbosidad en superficies grandes se
-evaluará un compilador opcional de A2UI Express en el host.
+instancia de su turno en orden cronológico y deja viva la última si hubo actualización posterior. Se
+asume que el formato de inferencia sigue siendo JSON directo estándar A2UI v1.0; solo si pruebas
+reales con varios modelos muestran fricción por verbosidad en superficies grandes se evaluará un
+compilador opcional de A2UI Express en el host.
 
 **Verificación.** Pruebas unitarias en `web/tests/surfaces.test.ts` (re-montaje de congeladas,
 múltiples ciclos sin agotar `maxSurfaces`, `deleteSurface` viva vs congelada y replay cronológico
@@ -2932,13 +2939,13 @@ truncado, las superficies congeladas se minimizan automáticamente y toda actual
 re-renderiza la versión más reciente expandida en el turno actual.** (cerrada)
 
 **Contexto.** Una partida completa de varias jugadas en móvil sobre `web-a2ui` tras **D322**
-confirmó el re-montaje de congeladas, pero expuso dos problemas de ergonomía en el transcript:
-(1) las tarjetas `render_ui` congeladas, los rechazos de `render_ui` y los recibos de acción
+confirmó el re-montaje de congeladas, pero expuso dos problemas de ergonomía en el transcript: (1)
+las tarjetas `render_ui` congeladas, los rechazos de `render_ui` y los recibos de acción
 (`message--action`) permanecían abiertos a pantalla completa, saturando el scroll entre turnos; y
 (2) cuando la persona respondía por texto en el composer (sin congelar la superficie previa) y el
-agente actualizaba el mismo `surfaceId`, el cliente actualizaba la tarjeta varios turnos arriba y
-en el turno actual solo mostraba `"Actualizó la superficie …"`, obligando a scrollear hacia arriba
-en cada jugada.
+agente actualizaba el mismo `surfaceId`, el cliente actualizaba la tarjeta varios turnos arriba y en
+el turno actual solo mostraba `"Actualizó la superficie …"`, obligando a scrollear hacia arriba en
+cada jugada.
 
 **Alternativas.** (1) Mantener `render_ui` sin botón de plegado y actualizar en el sitio original
 (mantiene la fricción de scroll cuando se alterna chat y superficie, y llena el historial de
@@ -2965,8 +2972,8 @@ para mantener visible el error). Los mensajes de texto del usuario y del agente 
 **Consecuencias y lo que se asume.** La persona siempre tiene la superficie activa lista y expandida
 al pie de la conversación —tanto si interactúa por botones como por chat—, mientras el historial de
 tools, acciones, rechazos y estados congelados queda en filas compactas de una línea inspeccionables
-a demanda. Las ediciones locales en inputs (`onDataChange`) siguen actualizando el contenedor vivo en
-su sitio sin remontar ni perder foco.
+a demanda. Las ediciones locales en inputs (`onDataChange`) siguen actualizando el contenedor vivo
+en su sitio sin remontar ni perder foco.
 
 **Verificación.** Pruebas unitarias en `web/tests/calls.test.ts` (`renderUiSummary` y
 `actionSummary`), `web/tests/surfaces.test.ts` (`relocate` con `previousRef`, re-montaje de
@@ -2983,10 +2990,11 @@ explícitas que lo superan fallan cerradas con `mode_exceeds_ceiling` (403), las
 con un modo mayor quedan bloqueadas sin tocar su `.jsonl`, y el perfil solo puede recortar su
 default con aviso.** (cerrada)
 
-**Contexto.** `--execution-mode` fija el default de las sesiones nuevas, no un máximo. `POST
-/sessions` acepta `{ mode }` de cualquier principal autenticado y no lo compara con el arranque; el
-perfil vive en el home del usuario y no es límite del operador. Un cliente con cookie o bearer puede
-crear una sesión `full` aunque el proceso se arrancara en `read-only`, como reconoce
+**Contexto.** `--execution-mode` fija el default de las sesiones nuevas, no un máximo.
+`POST
+/sessions` acepta `{ mode }` de cualquier principal autenticado y no lo compara con el
+arranque; el perfil vive en el home del usuario y no es límite del operador. Un cliente con cookie o
+bearer puede crear una sesión `full` aunque el proceso se arrancara en `read-only`, como reconoce
 `dev-docs/confianza.md` §5. La jerarquía de modos es `read-only < workspace-write < full`; el techo
 debe ser una política del host y no una opción del perfil.
 
@@ -2997,8 +3005,8 @@ aviso en defaults de perfil y bloqueo de sesiones existentes por encima. Se adop
 
 **Decisión.**
 
-- **Flag y precedencia.** `--max-execution-mode` acepta `read-only`, `workspace-write` o `full`; si no
-  se indica, el techo es el valor resuelto de `--execution-mode`. Si ambos flags se indican y
+- **Flag y precedencia.** `--max-execution-mode` acepta `read-only`, `workspace-write` o `full`; si
+  no se indica, el techo es el valor resuelto de `--execution-mode`. Si ambos flags se indican y
   `execution-mode > max-execution-mode`, es un error de uso con salida 2 antes de montar nada. Si
   solo se indica `--max-execution-mode`, el default implícito se recorta al techo con aviso; si el
   perfil fija un modo mayor que el techo, se recorta al techo con aviso y el perfil no puede
@@ -3015,10 +3023,10 @@ aviso en defaults de perfil y bloqueo de sesiones existentes por encima. Se adop
   siguen funcionando y exponen la sesión como bloqueada, con
   `blocked: { reason: "mode_exceeds_ceiling", mode, ceiling }`. El `.jsonl` no se modifica y el
   formato no sube de versión.
-- **Cobertura.** La regla se aplica en CLI, HTTP, clientes web, ACP y subagentes; la UI puede ocultar
-  opciones, pero el servidor es quien decide. El techo no es un sandbox: si el modo es permitido
-  pero el backend no puede aplicarlo, sigue fallando el backend (501). El modo sigue siendo inmutable
-  en la sesión; no se abre el cambio en caliente.
+- **Cobertura.** La regla se aplica en CLI, HTTP, clientes web, ACP y subagentes; la UI puede
+  ocultar opciones, pero el servidor es quien decide. El techo no es un sandbox: si el modo es
+  permitido pero el backend no puede aplicarlo, sigue fallando el backend (501). El modo sigue
+  siendo inmutable en la sesión; no se abre el cambio en caliente.
 - **Documentación requerida al implementar.** Explicar en `docs/uso.md` la jerarquía
   `read-only < workspace-write < full`, el flag `--max-execution-mode`, la precedencia entre perfil,
   `--execution-mode` y techo, el recorte con aviso, el error de uso de flags, el 403 de peticiones
@@ -3035,12 +3043,11 @@ cambio de comportamiento que se anuncia en `docs/versiones.md`. Las sesiones exi
 mayor quedan visibles pero no ejecutables hasta que el operador suba el techo o las elimine. No hay
 techo por usuario o tenant y no cambia la inmutabilidad del modo.
 
-**Verificación.** Matriz de resolución de flags y perfil (default,
-recorte con aviso, error de uso con salida 2); `POST /sessions` con `mode` explícito por encima del
-techo devuelve 403 antes del 501 de backend; `list`/`view`/`delete` funcionan con sesiones
-bloqueadas y `open`/`run`/`reload`/`fork`/`clone` devuelven 403 sin modificar el `.jsonl`;
-`GET /execution-modes` conserva `available: false` y publica el techo; prueba con cookie y bearer y
-en Deno, Node y Bun.
+**Verificación.** Matriz de resolución de flags y perfil (default, recorte con aviso, error de uso
+con salida 2); `POST /sessions` con `mode` explícito por encima del techo devuelve 403 antes del 501
+de backend; `list`/`view`/`delete` funcionan con sesiones bloqueadas y
+`open`/`run`/`reload`/`fork`/`clone` devuelven 403 sin modificar el `.jsonl`; `GET /execution-modes`
+conserva `available: false` y publica el techo; prueba con cookie y bearer y en Deno, Node y Bun.
 
 **Compatibilidad.** Aditiva en el flag, el campo del endpoint y la señal `blocked`; rupturista
 pre-1.0 en el comportamiento de `--execution-mode` cuando se usa como techo implícito y en el
@@ -3063,10 +3070,10 @@ subagentes, MCP, extensiones y A2UI, y además usan `@rorqual/webui`, que forma 
 SDK. Faltaba fijar cuál era la superficie de referencia y el recorrido que la valida.
 
 **Alternativas.** (1) SDK-first con ACP como camino dorado: barato porque ACP ya está hecho, pero no
-valida A2UI, la UI ni la mayoría de las superficies del harness y obliga a depender del editor.
-(2) CLI-first: compite de frente con agentes de código maduros y arrastra el roadmap hacia UX y
-soporte de sistema operativo. (3) SDK-first con `web-a2ui` como camino dorado, `web-basic` como
-alternativa minimalista, ACP como integración de editor y CLI como automatización. Se adopta (3).
+valida A2UI, la UI ni la mayoría de las superficies del harness y obliga a depender del editor. (2)
+CLI-first: compite de frente con agentes de código maduros y arrastra el roadmap hacia UX y soporte
+de sistema operativo. (3) SDK-first con `web-a2ui` como camino dorado, `web-basic` como alternativa
+minimalista, ACP como integración de editor y CLI como automatización. Se adopta (3).
 
 **Decisión.**
 
@@ -3074,28 +3081,29 @@ alternativa minimalista, ACP como integración de editor y CLI como automatizaci
   dogfooding; `web-basic` como alternativa minimalista; ACP como integración con editores; CLI como
   superficie de automatización; A2UI y `@rorqual/webui` como diferenciador y base para quien
   construye su propia interfaz, no como identidad única del producto.
-- **Tres runtimes equivalentes.** El camino dorado se define y verifica al mismo nivel en Deno,
-  Node y Bun. No hay un runtime canónico distinto de los otros para este recorrido.
+- **Tres runtimes equivalentes.** El camino dorado se define y verifica al mismo nivel en Deno, Node
+  y Bun. No hay un runtime canónico distinto de los otros para este recorrido.
 - **Puerta del camino dorado.** Se acepta si se cumple este recorrido: (1) arranque limpio con el
   CLI publicado y `rorqual web-a2ui` sin pasos manuales adicionales, con onboarding de proveedor
   desde la web si falta; (2) sesión sobre el repositorio de Rorqual con el perfil `a2ui`, el modo de
   ejecución y el modelo elegibles desde la interfaz; (3) tarea real con lectura y edición, con
-  streaming, tool calls, aprobaciones y al menos una superficie generada con `render_ui`;
-  (4) cancelar un run, recargar la página y reabrir la sesión después de reiniciar el proceso sin
-  perder el historial; (5) ver los cambios desde la web sin abrir una terminal; (6) usar ese
-  recorrido para un cambio real en Rorqual y registrar como `P` o propuesta las fricciones.
+  streaming, tool calls, aprobaciones y al menos una superficie generada con `render_ui`; (4)
+  cancelar un run, recargar la página y reabrir la sesión después de reiniciar el proceso sin perder
+  el historial; (5) ver los cambios desde la web sin abrir una terminal; (6) usar ese recorrido para
+  un cambio real en Rorqual y registrar como `P` o propuesta las fricciones.
 - **Fuera de la puerta.** Paridad visual con otros productos, móvil, todos los componentes A2UI y
-  detalles de tema o configuración que no bloqueen el recorrido. `web-basic` se mantiene y se prueba,
-  pero no es el objetivo de nuevas capacidades salvo que el camino dorado lo pida. ACP se conserva
-  como integración de editor, sin ampliar su alcance para cubrir lo que el camino dorado ya cubre.
+  detalles de tema o configuración que no bloqueen el recorrido. `web-basic` se mantiene y se
+  prueba, pero no es el objetivo de nuevas capacidades salvo que el camino dorado lo pida. ACP se
+  conserva como integración de editor, sin ampliar su alcance para cubrir lo que el camino dorado ya
+  cubre.
 - **Dogfooding.** El uso de `web-a2ui` para desarrollar Rorqual es un criterio de validación real,
   no una prueba automática más; las fricciones relevantes se anotan y no se exige que cualquier
   carencia de UI bloquee un release.
 
-**Documentación.** El README y la presentación del repositorio ordenan la propuesta como
-SDK/harness primero y explican el papel de `web-a2ui`, `web-basic`, ACP y CLI. `docs/uso.md`
-presenta `web-a2ui` como recorrido de referencia y `web-basic` como alternativa minimalista, sin
-fijar Deno como runtime preferente.
+**Documentación.** El README y la presentación del repositorio ordenan la propuesta como SDK/harness
+primero y explican el papel de `web-a2ui`, `web-basic`, ACP y CLI. `docs/uso.md` presenta `web-a2ui`
+como recorrido de referencia y `web-basic` como alternativa minimalista, sin fijar Deno como runtime
+preferente.
 
 **Consecuencias y lo que se asume.** Se acepta invertir en la UI de `web-a2ui` hasta que el bucle de
 dogfooding sea fiable, aunque la UI no compita en pulido; A2UI y `@rorqual/webui` ganan prioridad
@@ -3124,15 +3132,15 @@ los paquetes se versionan en bloque.** (cerrada)
 **Contexto.** D325 fija el posicionamiento SDK/harness-first. La política de compatibilidad de la
 serie 0.x ya permite rupturas en `MINOR` con aviso y migración, pero no había una clasificación de
 qué parte del producto debe tratarse como núcleo estable. El consumidor de la librería tiene que
-poder saber qué superficie puede usar con confianza y qué otra puede moverse con más frecuencia;
-sin esa frontera, la política de versionado se queda en una intención. La API pública del SDK aún
-está por definir en [`mejoras/api-publica.md`](mejoras/api-publica.md).
+poder saber qué superficie puede usar con confianza y qué otra puede moverse con más frecuencia; sin
+esa frontera, la política de versionado se queda en una intención. La API pública del SDK aún está
+por definir en [`mejoras/api-publica.md`](mejoras/api-publica.md).
 
 **Alternativas.** (1) Estabilidad solo en la práctica, sin clasificación explícita. (2) Declarar
 estable todo lo publicado, incluidos A2UI y `@rorqual/webui`. (3) Declarar núcleo estable solo la
 librería publicada y los formatos persistentes, con las superficies de aplicación en su política y
-A2UI/`@rorqual/webui` en evolución; versiones independientes por paquete. (4) La misma
-clasificación de la opción 3 con versionado en bloque de toda la familia. Se adopta (4).
+A2UI/`@rorqual/webui` en evolución; versiones independientes por paquete. (4) La misma clasificación
+de la opción 3 con versionado en bloque de toda la familia. Se adopta (4).
 
 **Decisión.**
 
@@ -3153,8 +3161,8 @@ clasificación de la opción 3 con versionado en bloque de toda la familia. Se a
 - **Alcance temporal.** La serie `0.MINOR.PATCH` sigue siendo el marco de trabajo; no se fija una
   meta de versión ni una fecha para cambiar este esquema.
 - **Documentación.** [`docs/versiones.md`](../docs/versiones.md) publica esta clasificación y la
-  regla de versionado en bloque. La propuesta de API pública del SDK se apoya en ella para
-  delimitar qué se promete.
+  regla de versionado en bloque. La propuesta de API pública del SDK se apoya en ella para delimitar
+  qué se promete.
 
 **Consecuencias y lo que se asume.** Un consumidor puede distinguir la superficie de librería y los
 formatos que tiene derecho a esperar estables de las piezas que siguen moviéndose. A2UI y
@@ -3166,10 +3174,9 @@ necesidad de migrar formatos. No hay cambio de código en este registro.
 **Verificación.** `deno task check:version` y el mapa de paquetes mantienen la versión compartida;
 `docs/versiones.md` publica la clasificación y el versionado en bloque;
 [`metodologia.md`](metodologia.md) §8.1 y §8.2 reflejan la política. Cuando exista, la prueba de
-contrato de API de
-[`mejoras/api-publica.md`](mejoras/api-publica.md) debe cubrir la superficie del núcleo estable; las
-migraciones de formato y la documentación de compatibilidad se actualizan en los cambios que las
-toquen.
+contrato de API de [`mejoras/api-publica.md`](mejoras/api-publica.md) debe cubrir la superficie del
+núcleo estable; las migraciones de formato y la documentación de compatibilidad se actualizan en los
+cambios que las toquen.
 
 **Compatibilidad.** Es una decisión de clasificación y política; no cambia contratos de código,
 formato de sesión ni versiones en este registro. Las futuras rupturas del núcleo siguen la regla
@@ -3178,34 +3185,33 @@ anunciada de `MINOR` con aviso y migración.
 ## Búsqueda web (`web_search`) con contrato único en cascada (D327)
 
 **D327 · La búsqueda web usa un contrato único en cascada (`WebSearchService` + `web_search` en
-`@rorqual/harness`), con adaptadores opt-in de nivel 1 (Brave, Tavily y SearXNG), respaldo nativo
-de proveedor de nivel 2 vía `Llm.capabilities.webSearch`/`LlmRequest.webSearch`, y política por
-defecto `web.search: "allow"` en las composiciones con capacidades.** (cerrada)
+`@rorqual/harness`), con adaptadores opt-in de nivel 1 (Brave, Tavily y SearXNG), respaldo nativo de
+proveedor de nivel 2 vía `Llm.capabilities.webSearch`/`LlmRequest.webSearch`, y política por defecto
+`web.search: "allow"` en las composiciones con capacidades.** (cerrada)
 
 **Contexto.** Rorqual contaba únicamente con `http_fetch` (`web.ts`), que exige conocer la URL de
 antemano. La propuesta [`mejoras/web-search.md`](mejoras/web-search.md) planteó cinco preguntas
 abiertas (**WS1–WS5**) para dotar de búsqueda web transversal a los perfiles operativos sin acoplar
 el núcleo a APIs de host ni a un buscador comercial único.
 
-**Alternativas.** (1) Solo server tools nativas de proveedor LLM (excluye modelos locales y
-gateways compatibles como DeepSeek, y saca la ejecución de `approval`). (2) Solo tool local con
-API key propia (mayor fricción en el primer arranque). (3) Contrato único en cascada: nivel 1 con
-adaptadores propios sobre `WebFetchPort` y nivel 2 como respaldo sobre búsqueda nativa del
-proveedor LLM cuando no hay backend propio. Se adopta (3) en dos entregas: paso 1 en
-`@rorqual/harness` y hosts (esta decisión) y paso 2 en los dialectos de `@rorqual/providers`
-(**P63**).
+**Alternativas.** (1) Solo server tools nativas de proveedor LLM (excluye modelos locales y gateways
+compatibles como DeepSeek, y saca la ejecución de `approval`). (2) Solo tool local con API key
+propia (mayor fricción en el primer arranque). (3) Contrato único en cascada: nivel 1 con
+adaptadores propios sobre `WebFetchPort` y nivel 2 como respaldo sobre búsqueda nativa del proveedor
+LLM cuando no hay backend propio. Se adopta (3) en dos entregas: paso 1 en `@rorqual/harness` y
+hosts (esta decisión) y paso 2 en los dialectos de `@rorqual/providers` (**P63**).
 
 **Decisión.**
 
-- **WS1 (Backend inicial, opt-in).** Se implementan tres adaptadores de nivel 1 sobre
-  `WebFetchPort` sin APIs de host: **Brave Search** (`X-Subscription-Token`), **Tavily**
-  (`Authorization: Bearer`) y **SearXNG** (`GET <baseUrl>/search?format=json`). Se resuelven de
-  forma asíncrona al activar la sesión mediante `resolveWebSearchBackend` reutilizando
-  `Credentials` (`<config>/credentials.json` con claves `web-search:brave`, `web-search:tavily`,
-  `web-search:searxng-url` → variables `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SEARXNG_URL`), con
-  precedencia determinista `brave → tavily → searxng` o selector explícito `RORQUAL_WEB_SEARCH`
-  (`brave`, `tavily`, `searxng` o `none`). Nunca se hace scraping oculto ni se siguen redirects
-  automáticamente (evita fuga de cabeceras de credencial).
+- **WS1 (Backend inicial, opt-in).** Se implementan tres adaptadores de nivel 1 sobre `WebFetchPort`
+  sin APIs de host: **Brave Search** (`X-Subscription-Token`), **Tavily** (`Authorization: Bearer`)
+  y **SearXNG** (`GET <baseUrl>/search?format=json`). Se resuelven de forma asíncrona al activar la
+  sesión mediante `resolveWebSearchBackend` reutilizando `Credentials` (`<config>/credentials.json`
+  con claves `web-search:brave`, `web-search:tavily`, `web-search:searxng-url` → variables
+  `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SEARXNG_URL`), con precedencia determinista
+  `brave → tavily → searxng` o selector explícito `RORQUAL_WEB_SEARCH` (`brave`, `tavily`, `searxng`
+  o `none`). Nunca se hace scraping oculto ni se siguen redirects automáticamente (evita fuga de
+  cabeceras de credencial).
 - **WS2 (Precedencia estricta en cascada).** `webSearchProvider` publica `WebSearchService` con
   `mode: "backend" | "provider" | "none"`:
   - Nivel 1 (`backend`): `webSearchTools` registra `web_search` en `ToolSet` y `runLoop` no envía
@@ -3214,8 +3220,8 @@ proveedor LLM cuando no hay backend propio. Se adopta (3) en dos entregas: paso 
     `capabilities.webSearch === true`, `runLoop` solicita `authorizeProviderSearch` una vez por
     turno (misma puerta `approval.authorize` + auditoría `capability.operation`) y, si se autoriza,
     adjunta `LlmRequest.webSearch`.
-  - Nivel 3 (`none` o `llm.capabilities?.webSearch !== true`): ni tool local ni `LlmRequest.webSearch`.
-  `projectLlm`, `stampLlm` y `boundLlm` preservan `Llm.capabilities`.
+  - Nivel 3 (`none` o `llm.capabilities?.webSearch !== true`): ni tool local ni
+    `LlmRequest.webSearch`. `projectLlm`, `stampLlm` y `boundLlm` preservan `Llm.capabilities`.
 - **WS3 (Política por defecto).** En las composiciones que montan `web` (`capabilities`, `a2ui`,
   `delegating`, `creator`), la clase `web.search` se añade a `kinds` con postura por defecto
   `"allow"` (sin pedir confirmación); cualquier perfil puede endurecerla a `"ask"` o `"deny"` en
@@ -3234,9 +3240,9 @@ proveedor LLM cuando no hay backend propio. Se adopta (3) en dos entregas: paso 
 
 **Consecuencias y lo que se asume.** El núcleo y los tres arneses (Deno, Node y Bun) quedan listos
 para búsqueda web de nivel 1 con Brave, Tavily o SearXNG y fijan el contrato estable para el
-respaldo nativo de proveedores sin romper el formato `.jsonl` ni `http_fetch`. El cableado de
-nivel 2 en `openrouter-chat`, `google-interactions`, `openai-responses` y `anthropic-messages` se
-sigue en **P63**.
+respaldo nativo de proveedores sin romper el formato `.jsonl` ni `http_fetch`. El cableado de nivel
+2 en `openrouter-chat`, `google-interactions`, `openai-responses` y `anthropic-messages` se sigue en
+**P63**.
 
 **Verificación.** Pruebas unitarias y de integración sin red en `rorqual/tests/web-search.test.ts`
 (12 pruebas en Deno y Node: adaptadores, errores sin fuga de secretos, precedencia de credenciales,
@@ -3265,10 +3271,11 @@ como `openai-compatible` o `anthropic` apuntada a DeepSeek (`https://api.deepsee
 comparten dialecto pero no soportan las server tools propietarias del proveedor oficial.
 
 **Alternativas.** (1) Declarar `capabilities.webSearch: true` por dialecto sin mirar `baseUrl`
-(provocaría 400 en DeepSeek y gateways compatibles). (2) Usar plugins legados (`plugins: [{ id:
-"web" }]` en OpenRouter, deprecado). (3) Comprobar el origen oficial del endpoint en cada dialecto
-y emitir la server tool vigente en el array `tools` junto a las function tools de Rorqual. Se
-adopta (3).
+(provocaría 400 en DeepSeek y gateways compatibles). (2) Usar plugins legados
+(`plugins: [{ id:
+"web" }]` en OpenRouter, deprecado). (3) Comprobar el origen oficial del endpoint
+en cada dialecto y emitir la server tool vigente en el array `tools` junto a las function tools de
+Rorqual. Se adopta (3).
 
 **Decisión.**
 
@@ -3277,15 +3284,18 @@ adopta (3).
   proveedor (`https://openrouter.ai`, `https://api.openai.com`,
   `https://generativelanguage.googleapis.com`, `https://api.anthropic.com`), el modelo no declara
   `supportsTools: false` ni carece de tools/endpoint (`responses` en OpenAI, no `:batch` en
-  OpenRouter). `openai-auto` propaga las capacidades del protocolo elegido (`responses` en
-  `openai`, `chat` sin `webSearch` en `openai-compatible`).
+  OpenRouter). `openai-auto` propaga las capacidades del protocolo elegido (`responses` en `openai`,
+  `chat` sin `webSearch` en `openai-compatible`).
 - **Traducción en `tools[]` por dialecto:**
-  - `openrouter-chat`: `{ type: "openrouter:web_search", parameters?: { max_results, allowed_domains } }`.
+  - `openrouter-chat`:
+    `{ type: "openrouter:web_search", parameters?: { max_results, allowed_domains } }`.
   - `openai-responses`: `{ type: "web_search", filters?: { allowed_domains } }`.
   - `google-interactions`: `{ type: "google_search" }`.
-  - `anthropic-messages`: `{ type: "web_search_20250305", name: "web_search", max_uses?, allowed_domains? }`.
-- **Tolerancia en lectura y stream.** `fromResponsesPayload`, `fromGoogleInteraction`/`GoogleInteractionStream`
-  y `fromAnthropicPayload`/`anthropicMessagesDialect.stream` ignoran de forma segura los bloques/pasos
+  - `anthropic-messages`:
+    `{ type: "web_search_20250305", name: "web_search", max_uses?, allowed_domains? }`.
+- **Tolerancia en lectura y stream.** `fromResponsesPayload`,
+  `fromGoogleInteraction`/`GoogleInteractionStream` y
+  `fromAnthropicPayload`/`anthropicMessagesDialect.stream` ignoran de forma segura los bloques/pasos
   de ejecución en servidor (`web_search_call`, `google_search_call`/`google_search_result`,
   `server_tool_use`/`web_search_tool_result`) sin alterar el contrato neutral de texto y function
   calling.
@@ -3294,8 +3304,8 @@ adopta (3).
 sobre rutas oficiales de OpenRouter, OpenAI, Google o Anthropic habilitan búsqueda web en cascada
 con cero configuración adicional y bajo la política `web.search` de la sesión; DeepSeek y los
 gateways compatibles degradan limpiamente a nivel 1 o nivel 3 sin errores 400. La verificación en
-vivo contra APIs reales con clave (en particular Anthropic, implementado sin cuenta activa) queda
-en **P63** usando `deno task smoke:web-search`.
+vivo contra APIs reales con clave (en particular Anthropic, implementado sin cuenta activa) queda en
+**P63** usando `deno task smoke:web-search`.
 
 **Verificación.** Pruebas unitarias de cable, guarda de origen y stream en
 `plugins/providers/{openai,openrouter,google,anthropic}/tests/llm-*.test.ts`, soporte opcional de
@@ -3304,3 +3314,108 @@ nivel 2 en `examples/web-search-smoke.ts`, `deno task publish:dry-run`, `deno fm
 
 **Compatibilidad.** Aditiva en `@rorqual/providers`; sin cambios en el formato `.jsonl` ni en las
 rutas compatibles existentes.
+
+## Administración web de búsqueda (`web-search.json`, rutas `/web-search` y pestaña Buscador en `web-a2ui`, D329)
+
+**D329 · La preferencia persistente de búsqueda web vive en `<config>/web-search.json` (sin
+secretos; prevalece sobre `RORQUAL_WEB_SEARCH`), las credenciales siguen en
+`<config>/credentials.json`, la administración se expone vía `webSearchAdmin` + `/web-search*` solo
+en superficies administrativas web y la pestaña Buscador vive en `web-a2ui` usando primitivas
+`.rq-*` del kit (añadiendo `.rq-switch` a `kit.css`).** (cerrada)
+
+**Contexto.** D327 y D328 cerraron los niveles 1 y 2 de búsqueda web, pero configurarlos exigía
+editar `credentials.json` a mano o exportar variables de entorno. En `web-a2ui`, Ajustes permitía
+configurar proveedores y tema, pero no gestionar motores de búsqueda ni elegir entre cascada
+automática, motor propio, respaldo nativo del proveedor LLM o desactivado.
+
+**Alternativas.** (1) Guardar la preferencia dentro de `providers.json` (mezcla responsabilidades de
+proveedores LLM con búsqueda). (2) Poner el panel completo en `@rorqual/webui` (infla la capa base
+con un panel de dominio específico). (3) Almacén separado `<config>/web-search.json` con precedencia
+archivo → `RORQUAL_WEB_SEARCH` → `auto`, rutas administrativas dedicadas `/web-search*` siguiendo el
+patrón de `http-providers.ts` y panel propio en `web/a2ui/lib/web-search-panel.js` sobre las
+primitivas mínimas `.rq-*` de `kit.css`. Se adopta (3).
+
+**Decisión.**
+
+- **Persistencia y precedencia.** `<config>/web-search.json`
+  (`{ version: 1, mode, providerFallback }`) almacena la estrategia
+  (`auto | brave | tavily | searxng | provider | none`) y el respaldo de nivel 2, nunca secretos.
+  Precedencia: `web-search.json` → `RORQUAL_WEB_SEARCH` (conservando `none` → respaldo de nivel 2 de
+  D327) → `auto` con `providerFallback: true`. `homeLayout` añade `webSearch` y `migrateHome`
+  incluye `web-search.json` en `config`.
+- **Administración y resolución dinámica.** `webSearchAdmin` (fuera del árbol de Stroma) gestiona
+  lectura/escritura/reset de `web-search.json`, guardado/borrado validado en `credentials.json`,
+  prueba de conectividad (`testBackend`, con `redirect: "manual"`, plazo y errores saneados sin
+  fugas), inspección del soporte de nivel 2 del modelo predeterminado (`capabilities.webSearch`) y
+  `resolveSession()`. `webSearchProvider` acepta `resolve` para aplicar los cambios en la próxima
+  sesión, preservando el endurecimiento `providerFallback: false` de un perfil.
+- **Rutas HTTP.** `webSearchRoutesComponent` monta `GET/PUT/DELETE /web-search`,
+  `PUT/DELETE /web-search/backends/:id/credential` y `POST /web-search/backends/:id/test` en los
+  modos web con `access: "principal"`, `cache-control: no-store`, límite de cuerpo y errores
+  saneados.
+- **UI y kit.** `@rorqual/webui` añade únicamente la primitiva `.rq-switch` en `web/ui/lib/kit.css`
+  sobre los tokens v2 existentes (sin nuevos roles ni paneles específicos). `web/a2ui/index.html`
+  enlaza `/lib/kit.css` y monta la pestaña **Buscador** con `web/a2ui/lib/web-search-panel.js`
+  usando `api.request`, compatible con nivel 1, nivel 2 y desactivado, con prueba de motores y aviso
+  de aplicación en la próxima sesión.
+
+**Consecuencias y lo que se asume.** La configuración completa de búsqueda web (ambos niveles) queda
+accesible desde `web-a2ui` en Deno, Node y Bun manteniendo `@rorqual/webui` minimalista. Los cambios
+se aplican al abrir la próxima sesión sin recargar ni interrumpir la sesión en curso.
+
+**Verificación.** Pruebas unitarias en `rorqual/tests/web-search-admin.test.ts` (7), HTTP en
+`rorqual/tests/http-web-search.test.ts` (3) y UI/kit en `web/tests/web-search-ui.test.ts` (4),
+paridad de assets (`web/tests/assets.test.ts`), sonda adversarial HTTP real (7 comprobaciones: 401
+sin cookie, canje HttpOnly, `0600` y cero fugas de secretos, precedencia opción A, rechazo 400 de
+entradas maliciosas/CRLF/`__proto__`, `testBackend` real con 200 OK, 302→403 cerrado y 500 sin fuga
+de cuerpo), `deno fmt --check`, `deno lint` y `deno task verify` en 0.
+
+**Compatibilidad.** Aditiva en `@rorqual/harness`, `@rorqual/launcher`, `@rorqual/webui`
+(`.rq-switch`), `@rorqual/web-a2ui` y los tres hosts; `web-search.json` es opcional y conserva el
+comportamiento anterior de D327 cuando no existe.
+
+## Recorte de `@rorqual/webui` a primitivas mínimas (D330)
+
+**D330 · `@rorqual/webui` conserva únicamente el sistema de diseño/temas v2, las primitivas `.rq-*`
+(`kit.css`), el cliente headless (`@rorqual/webui/client`), el Markdown opt-in y `createTabs`; los
+paneles y hojas específicos de Ajustes salen de `@rorqual/webui` y pasan a vivir en cada cliente
+(`@rorqual/web-a2ui` y `@rorqual/web-basic`).** (cerrada)
+
+**Contexto.** Tras `D318`, `D320` y `D329`, `@rorqual/webui` contenía paneles de dominio completo
+(`provider-panel.js` ~28 KB, `theme-settings.js`, `settings-window.css`, `settings-tabs.js`) junto a
+primitivas gráficas mínimas, generando asimetría (Buscador en `web-a2ui`, Proveedores y Tema en
+`webui`) y acoplando la evolución de Ajustes al paquete base publicado.
+
+**Alternativas.** (1) Mantener todos los paneles en `@rorqual/webui` y mover también Buscador allí
+(infla la capa base con pantallas específicas de Rorqual). (2) Crear un cuarto paquete intermedio
+para paneles de Ajustes (más superficie de publicación para solo dos clientes). (3) Recortar
+`@rorqual/webui` a primitivas mínimas y mover los paneles de Ajustes a cada cliente, aceptando su
+duplicación controlada entre `web-basic` y `web-a2ui`. Se adopta (3).
+
+**Decisión.**
+
+- **Retirados de `@rorqual/webui`:** `provider-panel.js`, `provider-settings.css`,
+  `theme-settings.js`, `theme-settings.css`, `settings-window.css` y `settings-tabs.js`;
+  `model-catalog.js` deja de re-exportar `provider-panel.js`; `@rorqual/webui/widgets` conserva solo
+  `createTabs` y sus tipos.
+- **Preservado en `@rorqual/webui/themes`:** `themeSourceLabel` y `activeThemeSummary` pasan a
+  definirse inline como helpers puros en `web/ui/src/themes.ts` (sin dependencia DOM).
+- **Propiedad en los clientes:** `web/a2ui/lib/` aloja sus propios `provider-panel.js`,
+  `provider-settings.css`, `theme-settings.js`, `theme-settings.css` y `settings-window.css` bajo
+  `/a2ui/lib/*`; `web/basic/lib/` aloja los suyos bajo `/lib/*`, manteniendo los tres paquetes sin
+  solapamiento de rutas (`mergeWebAssets`).
+
+**Consecuencias y lo que se asume.** `@rorqual/webui` queda ligero y enfocado en primitivas, temas
+v2 y transporte headless; `web-a2ui` puede evolucionar sus pestañas de Ajustes sin afectar el
+contrato de `@rorqual/webui`. Un arreglo en `provider-panel.js` o `theme-settings.js` que deba
+aplicar también a `web-basic` se actualiza en ambos clientes.
+
+**Verificación.** `deno task generate:web` (`web/ui`: 18 assets, `web/basic`: 12, `web/a2ui`: 22),
+pruebas de assets y no-solapamiento (`web/tests/assets.test.ts`), pruebas de recorte y paneles
+(`web/tests/webui.test.ts`, `web/tests/providers-ui.test.ts`), actualización de
+`tools/artifact-smoke.ts`, `deno fmt --check`, `deno lint` y `deno task verify` en 0.
+
+**Compatibilidad.** Rupturista en `@rorqual/webui` (superficie «en evolución» según `D326`): retira
+exports de `@rorqual/webui/widgets`, assets `/lib/*` de paneles de Ajustes y la re-exportación en
+`model-catalog.js`; anunciada en `CHANGELOG.md` y `docs/versiones.md`. Sin impacto en usuarios del
+CLI ni en datos persistentes.

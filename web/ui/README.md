@@ -20,19 +20,20 @@ deno add jsr:@rorqual/webui
 | `@rorqual/webui`          | Tabla pura de assets `/lib/*` (`assets`, `WebAsset`, `version`) para arneses HTTP                                                                                                                |
 | `@rorqual/webui/client`   | Capa headless (sin DOM): `createApi`, `ApiError`, `SseParser`, `readFrames`, `streamEvents`, `createSessionController`, `run-state`, `streaming`, `approval`, `execution-modes`, `model-catalog` |
 | `@rorqual/webui/themes`   | Contrato de temas v2 (`THEME_ROLES`, `THEME_IDS`, `themeSourceLabel`, `activeThemeSummary`, tipos)                                                                                               |
-| `@rorqual/webui/widgets`  | Controladores/widgets composables: `createTabs`, `createProviderPanel`, `providerDefaultReady`, `providerErrorMessage`, `renderThemePanel`                                                       |
+| `@rorqual/webui/widgets`  | Primitivas interactivas mínimas: `createTabs` (WAI-ARIA)                                                                                                                                         |
 | `@rorqual/webui/markdown` | Utilidades opt-in de Markdown seguro sin HTML y copia de código: `markdownNodes`, `enhanceCodeBlocks`, `copyCodeText`, `extractCodeLanguage`                                                     |
 
 ## Hojas CSS en `/lib/*`
 
 - `/lib/tokens.css` — tokens de forma del kit (espaciado, tipografía, radios, sombras, movimiento).
 - `/lib/themes.css` — 18 roles de color × 5 paletas × 2 modos (compatible con swatches CSP-safe).
-- `/lib/kit.css` — primitivas visuales neutras `.rq-*` (botones, campos, badges, banners, tarjetas,
-  diálogos, pestañas).
-- `/lib/theme-settings.css`, `/lib/provider-settings.css`, `/lib/settings-window.css` — estilos de
-  widgets de infraestructura.
+- `/lib/kit.css` — primitivas visuales neutras `.rq-*` (botones, campos, entradas, selectores,
+  interruptores `.rq-switch`, badges, banners, tarjetas, diálogos, pestañas).
 - `/lib/markdown.css` — tipografía GFM genérica (`.rq-prose`) y cabecera de bloques de código
   (`.md-code`).
+
+Los paneles específicos de Ajustes (proveedores, buscador y selector de temas) viven en cada cliente
+(`@rorqual/web-a2ui` y `@rorqual/web-basic`), no en `@rorqual/webui` (`D330`).
 
 También se publica en JSR y npm. El artefacto npm publica JavaScript con declaraciones `.d.ts` en
 `dist/` (compatibles con `strict` y `skipLibCheck: false` sin requerir `lib: ["DOM"]`).

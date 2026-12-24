@@ -4,10 +4,6 @@
  * Independiente de cualquier layout de chat o ventana de Ajustes: describe las cinco paletas, los
  * dieciocho roles de color y los helpers puros de etiqueta y resumen.
  */
-import {
-  activeThemeSummary as rawActiveThemeSummary,
-  themeSourceLabel as rawThemeSourceLabel,
-} from "../lib/theme-settings.js"
 
 /** Los dieciocho roles de color del contrato de temas v2 (`dev-docs/a2ui/kit.md`). */
 export const THEME_ROLES: readonly string[] = Object.freeze([
@@ -93,7 +89,9 @@ export interface ThemeCatalog {
 
 /** Devuelve la etiqueta legible de procedencia de una paleta. */
 export function themeSourceLabel(entry: Pick<ThemeEntry, "official" | "basedOn">): string {
-  return rawThemeSourceLabel(entry)
+  if (entry.official === true) return "paleta propia"
+  if (entry.basedOn === undefined) return "derivado no oficial"
+  return `derivado no oficial de ${entry.basedOn.name} · ${entry.basedOn.author} · ${entry.basedOn.license}`
 }
 
 /** Devuelve el resumen legible del tema y modo activos. */
@@ -101,5 +99,8 @@ export function activeThemeSummary(
   themes: readonly Pick<ThemeEntry, "id" | "name">[],
   active: ActiveThemeState,
 ): string {
-  return rawActiveThemeSummary(themes, active)
+  const nombre = themes.find((entry) => entry.id === active.tema)?.name ?? active.tema
+  const modeLabel = active.mode === "dark" ? "oscuro" : "claro"
+  const suffix = active.preference === "system" ? " (sistema)" : ""
+  return `Activo: ${nombre} · ${modeLabel}${suffix}`
 }

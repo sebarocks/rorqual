@@ -1,12 +1,9 @@
 /**
- * Panel general de administración de proveedores y modelo predeterminado (`@rorqual/webui`, D305).
+ * Panel de administración de proveedores y modelo predeterminado (D305, D330).
  *
- * Separado de los helpers de catálogo (`model-catalog.js`) para que cualquier interfaz web sobre
- * Rorqual —no solo una ventana de Ajustes de un chat— pueda montarlo en su propio contenedor.
  * Acepta `doc` inyectable para pruebas sin mutar `globalThis.document` y traduce códigos de error
  * del dominio sin proyectar cuerpos HTTP ni secretos del proveedor.
  */
-import { ApiError } from "./api.js"
 
 /**
  * Etiqueta y tono de cada estado de disponibilidad. La proyección usa los nombres del dominio; la
@@ -51,7 +48,13 @@ export function providerDefaultReady(snapshot) {
  * @returns {string}
  */
 export function providerErrorMessage(error) {
-  if (error instanceof ApiError && typeof ERROR_MESSAGES[error.code] === "string") {
+  if (
+    error !== null &&
+    typeof error === "object" &&
+    error.name === "ApiError" &&
+    typeof error.code === "string" &&
+    typeof ERROR_MESSAGES[error.code] === "string"
+  ) {
     return ERROR_MESSAGES[error.code]
   }
   if (error instanceof Error && error.name === "TimeoutError") {
@@ -93,9 +96,9 @@ function isRecord(value) {
  * predeterminado ofrece un campo de búsqueda en vivo.
  *
  * @param {{
- *   readonly api: ReturnType<import("./api.js").createApi>["providers"]
+ *   readonly api: Record<string, (...args: any[]) => Promise<any>>
  *   readonly onChange?: (state: { ready: boolean, defaultModel?: { provider: string, model: string } }) => void
- *   readonly doc?: Document
+ *   readonly doc?: unknown
  *   readonly filterThreshold?: number
  * }} options
  */

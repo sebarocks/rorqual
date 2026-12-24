@@ -19,6 +19,24 @@ fecha fijada para cambiar de esquema.
 
 ## Sin publicar
 
+### Recorte de paneles de Ajustes en `@rorqual/webui` (rupturista)
+
+`@rorqual/webui` se acota a primitivas gráficas mínimas (`.rq-*`), sistema de diseño/temas v2,
+cliente headless (`@rorqual/webui/client`), Markdown opt-in y `createTabs` en
+`@rorqual/webui/widgets`. Los paneles específicos de Ajustes salen del paquete y pasan a vivir en
+cada cliente (`@rorqual/web-a2ui` y `@rorqual/web-basic`):
+
+- **Eliminados de `@rorqual/webui/widgets`:** `createProviderPanel`, `providerDefaultReady`,
+  `providerErrorMessage`, `renderThemePanel` y `createSettingsTabs` (reemplazar `createSettingsTabs`
+  por `createTabs`).
+- **Eliminados de `/lib/*` en `@rorqual/webui`:** `/lib/provider-panel.js`,
+  `/lib/provider-settings.css`, `/lib/theme-settings.js`, `/lib/theme-settings.css`,
+  `/lib/settings-window.css` y `/lib/settings-tabs.js`.
+- **`@rorqual/webui/themes`** conserva `themeSourceLabel`, `activeThemeSummary`, `THEME_ROLES` y
+  `THEME_IDS` sin cambios; `model-catalog.js` deja de re-exportar `createProviderPanel`.
+
+No afecta a usuarios del CLI ni a datos persistentes.
+
 ### `--execution-mode` también fija el techo de ejecución
 
 Anteriormente `--execution-mode` solo fijaba el default de las sesiones nuevas: un cliente

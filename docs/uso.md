@@ -58,9 +58,9 @@ explican en [`capacidades.md`](capacidades.md).
 ## Cliente web
 
 `web-a2ui` es el recorrido de referencia. Sirve la API y el cliente en el mismo origen, arranca sin
-proveedor y ofrece onboarding desde la web. Permite elegir el modo de ejecución al crear la sesión y
-el modelo en Ajustes, comparte temas persistentes, muestra sesiones, streaming, tools, aprobaciones
-e historial, y renderiza superficies con `render_ui`.
+proveedor y ofrece onboarding desde la web. Permite elegir el modo de ejecución al crear la sesión,
+el modelo y el buscador web (nivel 1 y nivel 2) en Ajustes, comparte temas persistentes, muestra
+sesiones, streaming, tools, aprobaciones e historial, y renderiza superficies con `render_ui`.
 
 `web-basic` es la alternativa minimalista. Sirve la API y el cliente en el mismo origen y muestra
 las sesiones agrupadas por workspace, markdown con copia rápida en bloques de código, resultados de
@@ -79,12 +79,12 @@ rorqual web-basic
 El estado durable sigue las raíces **XDG Base Directory** (y `%APPDATA%` / `%LOCALAPPDATA%` en
 Windows):
 
-| Función       | Linux / macOS (por defecto)                          | Windows (por defecto)          | Contenido                                                      |
-| ------------- | ---------------------------------------------------- | ------------------------------ | -------------------------------------------------------------- |
-| Configuración | `$XDG_CONFIG_HOME/rorqual` (`~/.config/rorqual`)     | `%APPDATA%\rorqual`            | `profiles/`, `credentials.json`, `providers.json`, `AGENTS.md` |
-| Datos         | `$XDG_DATA_HOME/rorqual` (`~/.local/share/rorqual`)  | `%LOCALAPPDATA%\rorqual`       | `sessions/`, `extensions/`, `rules/`, `skills/`                |
-| Caché         | `$XDG_CACHE_HOME/rorqual` (`~/.cache/rorqual`)       | `%LOCALAPPDATA%\rorqual\cache` | `providers/<id>/models.json`                                   |
-| Estado        | `$XDG_STATE_HOME/rorqual` (`~/.local/state/rorqual`) | `%LOCALAPPDATA%\rorqual\state` | Reservado                                                      |
+| Función       | Linux / macOS (por defecto)                          | Windows (por defecto)          | Contenido                                                                         |
+| ------------- | ---------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------- |
+| Configuración | `$XDG_CONFIG_HOME/rorqual` (`~/.config/rorqual`)     | `%APPDATA%\rorqual`            | `profiles/`, `credentials.json`, `providers.json`, `web-search.json`, `AGENTS.md` |
+| Datos         | `$XDG_DATA_HOME/rorqual` (`~/.local/share/rorqual`)  | `%LOCALAPPDATA%\rorqual`       | `sessions/`, `extensions/`, `rules/`, `skills/`                                   |
+| Caché         | `$XDG_CACHE_HOME/rorqual` (`~/.cache/rorqual`)       | `%LOCALAPPDATA%\rorqual\cache` | `providers/<id>/models.json`                                                      |
+| Estado        | `$XDG_STATE_HOME/rorqual` (`~/.local/state/rorqual`) | `%LOCALAPPDATA%\rorqual\state` | Reservado                                                                         |
 
 - `RORQUAL_HOME` prevalece sobre las cuatro raíces y unifica todo en un solo directorio.
 - Si ya tienes datos en `~/.rorqual` (de versiones `0.1.x`) y todavía no hay directorios XDG

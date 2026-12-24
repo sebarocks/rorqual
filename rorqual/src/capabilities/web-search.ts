@@ -101,9 +101,15 @@ export interface WebSearchBackend {
   search(request: WebSearchBackendRequest): Promise<readonly WebSearchResultItem[]>
 }
 
+/** Resultado de resolución dinámica de búsqueda web al activar una sesión. */
+export interface WebSearchResolvedConfig {
+  readonly backend?: WebSearchBackend
+  readonly providerFallback?: boolean
+}
+
 /** Opciones de montaje de `webSearchProvider`. */
 export interface WebSearchProviderOptions {
-  /** Adaptador fijo de nivel 1. Si existe, domina sobre `resolveBackend` y sobre el respaldo. */
+  /** Adaptador fijo de nivel 1. Si existe, domina sobre `resolve`, `resolveBackend` y respaldo. */
   readonly backend?: WebSearchBackend
   /**
    * Resolutor asíncrono de nivel 1 ejecutado al activar la sesión.
@@ -115,6 +121,12 @@ export interface WebSearchProviderOptions {
     | Promise<WebSearchBackend | undefined>
     | WebSearchBackend
     | undefined
+  /**
+   * Resolutor asíncrono completo (backend de nivel 1 y política de respaldo de nivel 2) ejecutado
+   * al activar cada sesión. Si el perfil fija `providerFallback: false`, ese endurecimiento
+   * prevalece sobre el valor devuelto por el resolutor.
+   */
+  readonly resolve?: () => Promise<WebSearchResolvedConfig> | WebSearchResolvedConfig
   /**
    * Habilita el respaldo de nivel 2 (búsqueda nativa del proveedor LLM) cuando no hay backend de
    * nivel 1. Por defecto `true`.
@@ -178,6 +190,9 @@ export function webSearchProvider(options: WebSearchProviderOptions = {}): Compo
   if (options.resolveBackend !== undefined && typeof options.resolveBackend !== "function") {
     throw new TypeError("resolveBackend must be a function")
   }
+  if (options.resolve !== undefined && typeof options.resolve !== "function") {
+    throw new TypeError("resolve must be a function")
+  }
   if (options.providerFallback !== undefined && typeof options.providerFallback !== "boolean") {
     throw new TypeError("providerFallback must be a boolean")
   }
@@ -216,12 +231,23 @@ export function webSearchProvider(options: WebSearchProviderOptions = {}): Compo
     provide: ["webSearch"],
     apply: async function* (ctx, config) {
       const sessionId = sessionIdOf(config)
-      const resolved = options.backend ??
-        (options.resolveBackend === undefined ? undefined : await options.resolveBackend())
+      let resolved: WebSearchBackend | undefined = options.backend
+      let effectiveFallback = providerFallback
+      if (resolved === undefined) {
+        if (options.resolve !== undefined) {
+          const dynamic = await options.resolve()
+          resolved = dynamic.backend
+          if (options.providerFallback !== false && dynamic.providerFallback !== undefined) {
+            effectiveFallback = dynamic.providerFallback
+          }
+        } else if (options.resolveBackend !== undefined) {
+          resolved = await options.resolveBackend()
+        }
+      }
       if (resolved !== undefined) assertBackend(resolved)
       const mode: WebSearchMode = resolved !== undefined
         ? "backend"
-        : providerFallback
+        : effectiveFallback
         ? "provider"
         : "none"
       const service = createWebSearchService({

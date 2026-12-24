@@ -220,7 +220,7 @@ export interface CapabilitiesCompositionOptions {
     | boolean
     | Pick<
       WebSearchProviderOptions,
-      "backend" | "resolveBackend" | "providerFallback" | "fetch"
+      "backend" | "resolveBackend" | "resolve" | "providerFallback" | "fetch"
     >
   /** Variables que el proceso hijo recibe; por defecto ninguna. */
   readonly envAllowlist?: readonly string[]
