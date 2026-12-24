@@ -1,6 +1,6 @@
 {
   "name": "@rorqual/webui",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Base general de cliente web, sistema de diseño, temas v2 y widgets del harness de Rorqual.",
   "type": "module",
   "license": "MIT",

@@ -3669,3 +3669,13 @@ sistema ni código.
   locales.
 - **Validación.** `deno task generate:web`, prueba de confirmación en `web/tests/client.test.ts`,
   `deno fmt --check`, `deno lint` y `deno task verify` en 0.
+
+## Preparación de release `0.3.0`
+
+- **Versionado en bloque.** Se sube la versión de la familia de `0.2.2` a `0.3.0` en los 13
+  paquetes (`tools/packages.ts`, manifiestos `deno.json`/`package.json`, `version.ts`, `mod.ts`,
+  `README.md` y `deno.lock`), y se cierran las secciones de `0.3.0` en `CHANGELOG.md` y
+  `docs/versiones.md`.
+- **Verificación.** `deno task check:version`, `deno task smoke:web`, `deno task smoke:web-search`,
+  `deno task build:npm` y `deno task release --dry-run` (que incluye `verify`, `publish:dry-run` de
+  JSR, `npm pack` y `smoke:artifacts` en Deno, Node y Bun) en 0.

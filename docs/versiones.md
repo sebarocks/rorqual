@@ -17,7 +17,7 @@ Todos los paquetes publicados de la familia comparten versión y se publican jun
 independientes por paquete. La serie `0.MINOR.PATCH` sigue siendo el marco de trabajo y no hay una
 fecha fijada para cambiar de esquema.
 
-## Sin publicar
+## De `0.2.2` a `0.3.0`
 
 ### Recorte de paneles de Ajustes en `@rorqual/webui` (rupturista)
 

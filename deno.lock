@@ -179,72 +179,72 @@
       "hosts/node": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.2.2",
-            "npm:@rorqual/launcher@0.2.2",
-            "npm:@rorqual/platform-bun@0.2.2",
-            "npm:@rorqual/platform-node@0.2.2",
-            "npm:@rorqual/providers@0.2.2",
-            "npm:@rorqual/sandbox@0.2.2",
-            "npm:@rorqual/web-a2ui@0.2.2",
-            "npm:@rorqual/web-basic@0.2.2",
-            "npm:@rorqual/webui@0.2.2"
+            "npm:@rorqual/harness@0.3.0",
+            "npm:@rorqual/launcher@0.3.0",
+            "npm:@rorqual/platform-bun@0.3.0",
+            "npm:@rorqual/platform-node@0.3.0",
+            "npm:@rorqual/providers@0.3.0",
+            "npm:@rorqual/sandbox@0.3.0",
+            "npm:@rorqual/web-a2ui@0.3.0",
+            "npm:@rorqual/web-basic@0.3.0",
+            "npm:@rorqual/webui@0.3.0"
           ]
         }
       },
       "launcher": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.2.2"
+            "npm:@rorqual/harness@0.3.0"
           ]
         }
       },
       "platforms/bun": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.2.2",
-            "npm:@rorqual/platform-node@0.2.2"
+            "npm:@rorqual/harness@0.3.0",
+            "npm:@rorqual/platform-node@0.3.0"
           ]
         }
       },
       "platforms/node": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.2.2"
+            "npm:@rorqual/harness@0.3.0"
           ]
         }
       },
       "plugins/providers": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.2.2"
+            "npm:@rorqual/harness@0.3.0"
           ]
         }
       },
       "rorqual": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/stroma@0.2.2"
+            "npm:@rorqual/stroma@0.3.0"
           ]
         }
       },
       "sandbox": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.2.2"
+            "npm:@rorqual/harness@0.3.0"
           ]
         }
       },
       "web/a2ui": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/webui@0.2.2"
+            "npm:@rorqual/webui@0.3.0"
           ]
         }
       },
       "web/basic": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/webui@0.2.2"
+            "npm:@rorqual/webui@0.3.0"
           ]
         }
       }

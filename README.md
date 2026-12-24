@@ -4,7 +4,7 @@ Rorqual es un harness de agentes embebible como SDK: ejecuta un loop con tool ca
 cancelación, y conecta el modelo con tools, sesiones y permisos. Se ejecuta en Deno, Node y Bun. La
 composición usa Stroma, un runtime de componentes con efectos revertibles.
 
-Versión 0.2.2, publicada en JSR y npm.
+Versión 0.3.0, publicada en JSR y npm.
 
 ## Formas de uso
 
