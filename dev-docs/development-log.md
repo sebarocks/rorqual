@@ -3659,3 +3659,13 @@ sistema ni código.
   plantilla §13.2 de `dev-docs/metodologia.md`) por indicaciones de que ameritan un `MINOR` (o
   `MINOR` futuro/posterior), sin acoplar la planificación a un número concreto. Las decisiones
   cerradas (`dev-docs/decisiones.md`) y `dev-docs/archive/` no se reescriben.
+
+## Borrado de sesiones en la barra lateral de `web-a2ui`
+
+- Se añade `web/a2ui/lib/confirm.js` (confirmación en dos pasos con vencimiento de 3 s), el botón
+  `.session-delete` / `.session-delete--armed` en `web/a2ui/styles.css` y `requestDelete` /
+  `deleteSession` / `forgetSessionLocalState` en `web/a2ui/app.js`, cerrando el stream SSE antes del
+  `DELETE` cuando se borra la sesión activa y limpiando borrador, pestaña, cola y salidas expandidas
+  locales.
+- **Validación.** `deno task generate:web`, prueba de confirmación en `web/tests/client.test.ts`,
+  `deno fmt --check`, `deno lint` y `deno task verify` en 0.

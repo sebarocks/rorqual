@@ -8,6 +8,8 @@
 import { assert, assertEquals, assertRejects } from "@std/assert"
 import { ApiError, createApi } from "../ui/lib/api.js"
 import { formatApprovalDetails, MAX_DETAILS_CHARS } from "../ui/lib/approval.js"
+import { createConfirmation as createA2uiConfirmation } from "../a2ui/lib/confirm.js"
+import { assets as a2uiAssets } from "../a2ui/mod.ts"
 import { createConfirmation } from "../basic/lib/confirm.js"
 import { readFrames, SseParser, streamEvents } from "../ui/lib/sse.js"
 import { reduceStreaming } from "../ui/lib/streaming.js"
@@ -551,4 +553,39 @@ Deno.test("createApi conserva el 401 si el canje no existe", async () => {
   const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
   const error = await assertRejects(() => api.listSessions(), ApiError)
   assertEquals(error.status, 401)
+})
+
+Deno.test("web-a2ui: confirmación en dos pasos y cableado de borrado en la barra lateral", () => {
+  let now = 1000
+  const expired: string[] = []
+  let callback: (() => void) | undefined
+  const confirm = createA2uiConfirmation({
+    windowMs: 3000,
+    now: () => now,
+    schedule: (fn) => {
+      callback = fn
+      return 1
+    },
+    cancel: () => {
+      callback = undefined
+    },
+    onExpire: (id) => expired.push(id),
+  })
+  assertEquals(confirm.click("s1"), false)
+  assertEquals(confirm.isArmed("s1"), true)
+  assertEquals(confirm.click("s1"), true)
+  assertEquals(confirm.isArmed("s1"), false)
+
+  assertEquals(confirm.click("s2"), false)
+  now += 3000
+  callback?.()
+  assertEquals(confirm.isArmed("s2"), false)
+  assertEquals(expired, ["s2"])
+
+  assertEquals(a2uiAssets.some((entry) => entry.route === "/a2ui/lib/confirm.js"), true)
+  const app = a2uiAssets.find((entry) => entry.file === "app.js")?.body ?? ""
+  const css = a2uiAssets.find((entry) => entry.file === "styles.css")?.body ?? ""
+  assertEquals(app.includes("deleteSession"), true)
+  assertEquals(app.includes("session-delete"), true)
+  assertEquals(css.includes(".session-delete--armed"), true)
 })

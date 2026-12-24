@@ -163,6 +163,44 @@ body {
   color: var(--accent);
 }
 
+.session-delete {
+  flex: none;
+  padding: 0 var(--s2);
+  border: 1px solid transparent;
+  border-radius: var(--r2);
+  background: transparent;
+  color: var(--muted);
+  font: 500 var(--text-xs) / 1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.session-delete:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-weak);
+  color: var(--danger);
+}
+
+.session-delete--armed,
+.session-delete--armed:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--danger-ink);
+}
+
+.session-delete:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.session-delete:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .quarantine {
   margin: 0 var(--s4) var(--s2);
   padding: var(--s2);

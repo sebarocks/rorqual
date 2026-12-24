@@ -7,6 +7,10 @@ en `dev-docs/`.
 
 ### Añadido
 
+- **Borrado de sesiones en la barra lateral de `web-a2ui`.** Cada fila de sesión añade un botón
+  `Borrar` con confirmación en dos pasos (`¿Seguro?`, ventana de 3 s en `web/a2ui/lib/confirm.js`),
+  cierre previo del stream SSE si se borra la sesión abierta (con reapertura ante `409 conflict`) y
+  limpieza del estado local de la sesión eliminada.
 - **Pestaña Buscador en Ajustes de `web-a2ui` y administración `/web-search` (`D329`).**
   `@rorqual/harness` añade `webSearchAdmin`, `fileWebSearchConfigStore` (`<config>/web-search.json`,
   sin secretos, prevalece sobre `RORQUAL_WEB_SEARCH`) y `webSearchRoutesComponent`

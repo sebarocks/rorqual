@@ -90,6 +90,7 @@ const A2UI: readonly AssetSpec[] = [
   { route: "/a2ui/fixture.js", file: "fixture.js", contentType: JS },
   { route: "/a2ui/lib/trajectory.js", file: "lib/trajectory.js", contentType: JS },
   { route: "/a2ui/lib/calls.js", file: "lib/calls.js", contentType: JS },
+  { route: "/a2ui/lib/confirm.js", file: "lib/confirm.js", contentType: JS },
   { route: "/a2ui/lib/surfaces.js", file: "lib/surfaces.js", contentType: JS },
   { route: "/a2ui/lib/provider-panel.js", file: "lib/provider-panel.js", contentType: JS },
   { route: "/a2ui/lib/provider-settings.css", file: "lib/provider-settings.css", contentType: CSS },

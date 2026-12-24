@@ -32,6 +32,7 @@ import { createSurfaceStore } from "/a2ui/lib/a2ui/surface.js"
 import { checkSnapshotSize, MAX_ACTION_BYTES, surfaceOfSnapshot } from "/a2ui/lib/a2ui/snapshot.js"
 import { createSnapshot } from "/a2ui/lib/a2ui/tree.js"
 import { actionSummary, callSummary, formatInput } from "/a2ui/lib/calls.js"
+import { createConfirmation } from "/a2ui/lib/confirm.js"
 import { createSurfaceLifecycle } from "/a2ui/lib/surfaces.js"
 import { createProviderPanel } from "/a2ui/lib/provider-panel.js"
 import { renderThemePanel } from "/a2ui/lib/theme-settings.js"
@@ -149,6 +150,8 @@ const state = {
   surfaces: createSurfaceLifecycle(),
   /** Tarjeta de cada llamada (`toolCallId` → nodo y piezas): el resultado la rellena en el sitio. */
   callNodes: new Map(),
+  /** Sesiones con borrado HTTP en curso para evitar doble envío. */
+  deleting: new Set(),
   /** Sesiones agrupadas por workspace, tal como las publica `GET /sessions`. */
   groups: [],
   sessions: [],
@@ -191,6 +194,7 @@ const state = {
 let followTail = true
 let trajectoryStatusTimer
 let queueSeq = 0
+const deleteConfirmations = createConfirmation({ onExpire: () => renderSessions() })
 
 // `/lib/theme.js` ya aplicó en `<head>` el tema y modo recordados (o la preferencia del sistema).
 state.drafts = readStringMap(DRAFTS_KEY)
@@ -458,6 +462,69 @@ async function createSessionFromDialog() {
   } catch (error) {
     noteError(error)
   }
+}
+
+function requestDelete(id) {
+  if (state.deleting.has(id)) return
+  if (deleteConfirmations.click(id)) void deleteSession(id)
+  else renderSessions()
+}
+
+/**
+ * Elimina una sesión desde la barra lateral.
+ *
+ * Si es la sesión abierta, cierra primero el stream SSE para que el servidor libere el lease de
+ * lectura antes del `DELETE` (y reabre el stream si el borrado falla con `conflict`).
+ */
+async function deleteSession(id) {
+  if (state.api === undefined || state.deleting.has(id)) return
+  deleteConfirmations.clear(id)
+  state.deleting.add(id)
+  renderSessions()
+  const selected = state.sessionId === id
+  if (selected) closeStream()
+  try {
+    clearError()
+    await state.api.deleteSession(id)
+    forgetSessionLocalState(id)
+    if (selected) {
+      state.sessionId = undefined
+      writeSetting(SESSION_KEY, "")
+      resetConversation()
+      els.input.value = ""
+      autoGrow()
+      setConnection("desconectado", "idle")
+      renderTrajectory()
+      updateRunUi()
+      updateSessionMeta()
+    }
+    await loadSessions()
+  } catch (error) {
+    if (
+      selected && state.sessionId === id && error instanceof ApiError && error.code === "conflict"
+    ) {
+      openStream(id, state.run.lastSeq)
+    }
+    noteError(error)
+  } finally {
+    state.deleting.delete(id)
+    renderSessions()
+  }
+}
+
+function forgetSessionLocalState(id) {
+  if (state.drafts.delete(id)) persistDrafts()
+  if (state.tabs.delete(id)) persistTabs()
+  state.queues.delete(id)
+  const prefix = `${id}:`
+  let expandedChanged = false
+  for (const key of [...state.expanded]) {
+    if (key.startsWith(prefix)) {
+      state.expanded.delete(key)
+      expandedChanged = true
+    }
+  }
+  if (expandedChanged) persistExpanded()
 }
 
 /** Reconstruye la conversación desde el historial guardado. */
@@ -1729,6 +1796,8 @@ function renderSessions() {
     for (const session of Array.isArray(group.sessions) ? group.sessions : []) {
       if (!isRecord(session) || typeof session.id !== "string") continue
       const selected = session.id === state.sessionId
+      const armed = deleteConfirmations.isArmed(session.id)
+      const deleting = state.deleting.has(session.id)
       const li = el("li", { class: selected ? "session session--selected" : "session" })
       li.append(
         el("button", {
@@ -1737,7 +1806,9 @@ function renderSessions() {
           title: session.id,
           "aria-current": selected ? "true" : undefined,
           onclick: () => {
-            if (session.id !== state.sessionId) void selectSession(session.id)
+            if (session.id !== state.sessionId && !state.deleting.has(session.id)) {
+              void selectSession(session.id)
+            }
           },
         }, [
           el("span", { class: "session-id", text: shortId(session.id) }),
@@ -1747,6 +1818,17 @@ function renderSessions() {
             "data-status": String(session.status ?? "idle"),
           }),
         ]),
+        el("button", {
+          type: "button",
+          class: armed ? "session-delete session-delete--armed" : "session-delete",
+          text: deleting ? "…" : armed ? "¿Seguro?" : "Borrar",
+          title: armed ? `Confirmar borrado de ${session.id}` : `Borrar sesión ${session.id}`,
+          "aria-label": armed
+            ? `Confirmar borrado de sesión ${session.id}`
+            : `Borrar sesión ${session.id}`,
+          disabled: deleting ? "" : undefined,
+          onclick: () => requestDelete(session.id),
+        }),
       )
       els.sessions.append(li)
     }
