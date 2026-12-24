@@ -441,7 +441,7 @@ retirada)
 ### 13.2 Deuda
 
 ```markdown
-| P64 | Título | S3 | `área` | 0.4.0 | Comprobación concreta | [`nota.md`](nota.md) |
+| P64 | Título | S3 | `área` | MINOR | Comprobación concreta | [`nota.md`](nota.md) |
 ```
 
 ### 13.3 Revisión

@@ -3651,3 +3651,11 @@ sistema ni código.
   `dev-docs/mejoras/webui.md`, `docs/versiones.md` y `CHANGELOG.md` con la nota rupturista.
 - **Validación.** `deno task generate:web`, `deno fmt --check`, `deno lint` y `deno task verify` en
   0 (Deno, Node y Bun).
+
+## Ajuste documental: targets por `MINOR` sin fijar número de versión
+
+- Se sustituyen las referencias rígidas a `0.3.0` y `0.4.0` en la documentación viva
+  (`dev-docs/deuda.md`, `dev-docs/mejoras/web-como-extensiones.md`, `dev-docs/README.md` y la
+  plantilla §13.2 de `dev-docs/metodologia.md`) por indicaciones de que ameritan un `MINOR` (o
+  `MINOR` futuro/posterior), sin acoplar la planificación a un número concreto. Las decisiones
+  cerradas (`dev-docs/decisiones.md`) y `dev-docs/archive/` no se reescriben.

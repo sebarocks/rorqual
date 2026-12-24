@@ -77,7 +77,7 @@ abiertas y esperan decisión.
 | [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)                 | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                             |
 | [`mejoras/red-extensiones.md`](mejoras/red-extensiones.md)               | Allowlist opcional de `web`, aprobación por llamada y comparación con Codex, DSH, OpenCode y Kilo.                     |
 | [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md) | C (despliegue atómico) y A-lite (informe veraz); B, D y §6 siguen en estudio.                                          |
-| [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)     | Hoja de ruta 0.2.0–0.4.0: web en CLI (`D317`–`D319`), cierres P19 y contrato de runtime (`E1`–`E9`).                   |
+| [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)     | Hoja de ruta: web en CLI (`D317`–`D319`), cierres P19 y contrato de runtime (`E1`–`E9`) para próximos `MINOR`.         |
 | [`mejoras/webui.md`](mejoras/webui.md)                                   | `@rorqual/webui` como base general: frontera sin chat, capas ortogonales, subpaths tipados (`D320`) y pendientes.      |
 | [`mejoras/perfil-chat.md`](mejoras/perfil-chat.md)                       | Propuesta del perfil `chat`: conversación sin workspace, lectura web acotada y postura sin scratch (CH1–CH5).          |
 | [`mejoras/web-search.md`](mejoras/web-search.md)                         | Propuesta de `web_search` transversal a los perfiles: contrato, backends, server tools y política (WS1–WS5).           |
