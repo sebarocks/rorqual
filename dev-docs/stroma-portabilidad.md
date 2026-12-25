@@ -438,7 +438,9 @@ cerrado.
 La [Fase 17 cerrada](archive/fase-17-plan.md) dejó lista la parte del contrato sin implementar el
 target: el `FsBackend` se inyecta en la composición y declara features, las tools se montan por
 familia y la atomicidad y la guarda son promesa del backend (D251–D254). Con eso, un host R2/OPFS no
-necesita emular rutas ni symlinks. La plataforma y los backends siguen fuera, en **P47**/**P48**.
+necesita emular rutas ni symlinks. La plataforma Workers (`P48`) y su exploración de arquitectura
+viven ahora separadas del target navegador (`P64`) en [`mejoras/workers.md`](mejoras/workers.md),
+junto con el lado R2 de `P47`.
 
 **Esfuerzo total de portabilidad (fases 0–3): 3–5 semanas.** Es un orden de magnitud menor que la
 paridad completa en Workers/celld, porque no toca el modelo de ejecución ni crea un plano de

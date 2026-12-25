@@ -3672,10 +3672,23 @@ sistema ni código.
 
 ## Preparación de release `0.3.0`
 
-- **Versionado en bloque.** Se sube la versión de la familia de `0.2.2` a `0.3.0` en los 13
-  paquetes (`tools/packages.ts`, manifiestos `deno.json`/`package.json`, `version.ts`, `mod.ts`,
-  `README.md` y `deno.lock`), y se cierran las secciones de `0.3.0` en `CHANGELOG.md` y
-  `docs/versiones.md`.
+- **Versionado en bloque.** Se sube la versión de la familia de `0.2.2` a `0.3.0` en los 13 paquetes
+  (`tools/packages.ts`, manifiestos `deno.json`/`package.json`, `version.ts`, `mod.ts`, `README.md`
+  y `deno.lock`), y se cierran las secciones de `0.3.0` en `CHANGELOG.md` y `docs/versiones.md`.
 - **Verificación.** `deno task check:version`, `deno task smoke:web`, `deno task smoke:web-search`,
   `deno task build:npm` y `deno task release --dry-run` (que incluye `verify`, `publish:dry-run` de
   JSR, `npm pack` y `smoke:artifacts` en Deno, Node y Bun) en 0.
+
+## Nota de exploración de Cloudflare Workers (separada de navegador)
+
+- Se crea [`dev-docs/mejoras/workers.md`](mejoras/workers.md) como propuesta no comprometida para
+  `P48` (y el lado R2 de `P47`), separando explícitamente Cloudflare Workers (`workerd`) del target
+  navegador (`P64`).
+- Se documenta como enfoque principal la arquitectura modular multi-worker con Control Plane, panel
+  de control y UI, Durable Object por sesión y módulos enchufables por Service Binding; se registra
+  como posibilidad alternativa/complementaria un Dynamic Worker aislado por sesión mediante
+  `env.LOADER` y Durable Object Facets, junto con preguntas abiertas (`W1–W6`) y glosario de
+  referencia.
+- Se actualiza [`dev-docs/deuda.md`](deuda.md) (`P48` acotado a Cloudflare Workers, `P64` abierto
+  para navegador y enlaces a `mejoras/workers.md`), [`dev-docs/README.md`](README.md) y
+  [`dev-docs/stroma-portabilidad.md`](stroma-portabilidad.md).
