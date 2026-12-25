@@ -84,6 +84,7 @@ abiertas y esperan decisión.
 | [`mejoras/eval-agente.md`](mejoras/eval-agente.md)                       | Propuesta de eval general del agente: tareas ocultas, métricas y presupuesto (EA1–EA6).                                                           |
 | [`mejoras/api-publica.md`](mejoras/api-publica.md)                       | Propuesta de API pública y contratos del SDK: mapa de superficie, `createAgent`, docs y prueba de exports (API1–API4).                            |
 | [`mejoras/workers.md`](mejoras/workers.md)                               | Propuesta de Cloudflare Workers (`P48`, separado de navegador `P64`): despliegue modular con panel/UI y alternativa de Worker por sesión (W1–W6). |
+| [`mejoras/traduccion-ingles.md`](mejoras/traduccion-ingles.md)           | Propuesta de traducción al inglés acotada a Niveles 1 y 2: cara pública, CLI, A2UI y clientes web (TR1–TR5).                                      |
 
 ## Historia
 

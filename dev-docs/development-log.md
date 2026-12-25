@@ -3692,3 +3692,11 @@ sistema ni código.
 - Se actualiza [`dev-docs/deuda.md`](deuda.md) (`P48` acotado a Cloudflare Workers, `P64` abierto
   para navegador y enlaces a `mejoras/workers.md`), [`dev-docs/README.md`](README.md) y
   [`dev-docs/stroma-portabilidad.md`](stroma-portabilidad.md).
+
+## Propuesta documental: traducción al inglés (Niveles 1 y 2)
+
+- Se añade la propuesta no comprometida `dev-docs/mejoras/traduccion-ingles.md` (preguntas abiertas
+  TR1–TR5) y se enlaza desde `dev-docs/README.md`. Propone traducir en inglés directo la cara
+  pública (Nivel 1) y las superficies de runtime/UX —CLI, prompt/catálogo A2UI y clientes web—
+  (Nivel 2), posponiendo el Nivel 3 (JSDoc público) al cierre de `api-publica.md` y dejando fuera
+  `dev-docs/` e i18n. Sin cambios de código ni `D`.
