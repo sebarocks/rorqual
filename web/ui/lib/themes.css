@@ -1,4 +1,4 @@
-/* Rorqual · contrato de temas v2 · 5 temas (`@rorqual/webui`).
+/* Rorqual · contrato de temas v2 · 6 temas (`@rorqual/webui`).
  *
  * Solo color por rol. Las sombras, la densidad y la tipografía viven en `tokens.css`.
  * Los selectores usan `[data-tema]` sin `:root` para que tanto `<html>` como cualquier muestra
@@ -224,4 +224,48 @@
   --success: #9ccfd8;
   --success-weak: #33384c;
   --focus: #4595b6;
+}
+
+/* Rorqual Radio City · Inspirado en Radio CITTSB - Sebarocks */
+
+[data-tema="radiocity"]:not([data-theme="dark"]) {
+  --canvas: #fefdca;
+  --surface: #d6f2f1;
+  --surface-2: #d6f9b5;
+  --ink: #1e3a56;
+  --muted: #45607c;
+  --border: #abc8cc;
+  --border-strong: #86a2be;
+  --accent: #3d6c9f;
+  --accent-ink: #ffffff;
+  --accent-weak: #c3e4f2;
+  --danger: #b54347;
+  --danger-ink: #ffffff;
+  --danger-weak: #fadcd9;
+  --warning: #855a00;
+  --warning-weak: #f7efb0;
+  --success: #2e6b27;
+  --success-weak: #d6f9b5;
+  --focus: #3d6c9f;
+}
+
+[data-tema="radiocity"][data-theme="dark"] {
+  --canvas: #292610;
+  --surface: #103238;
+  --surface-2: #1b3b17;
+  --ink: #f5f9f2;
+  --muted: #a5dee5;
+  --border: #354a4f;
+  --border-strong: #4a6370;
+  --accent: #70a1d7;
+  --accent-ink: #0f1c2b;
+  --accent-weak: #1a3d61;
+  --danger: #f47c7c;
+  --danger-ink: #211011;
+  --danger-weak: #542024;
+  --warning: #fefdca;
+  --warning-weak: #474014;
+  --success: #d6f9b5;
+  --success-weak: #22461c;
+  --focus: #70a1d7;
 }

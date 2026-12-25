@@ -1,7 +1,7 @@
 /**
  * Selector general de temas del contrato v2 (`@rorqual/webui`, D297, D318).
  *
- * Pinta las cinco paletas del contrato v2 con su procedencia, muestras de color compatibles con
+ * Pinta las paletas del contrato v2 con su procedencia, muestras de color compatibles con
  * CSP (`data-tema` + `data-theme`, sin estilos inline) y selector de modo Sistema / Claro / Oscuro,
  * delegando la persistencia y aplicación en `globalThis.rorqualTheme` (`/lib/theme.js`).
  */
@@ -9,10 +9,11 @@
 /**
  * Texto de procedencia de una paleta del catálogo.
  *
- * @param {{ readonly official?: boolean; readonly basedOn?: { readonly name: string; readonly author: string; readonly license: string } }} entry
+ * @param {{ readonly official?: boolean; readonly attribution?: string; readonly basedOn?: { readonly name: string; readonly author: string; readonly license: string } }} entry
  * @returns {string}
  */
 export function themeSourceLabel(entry) {
+  if (typeof entry.attribution === "string" && entry.attribution !== "") return entry.attribution
   if (entry.official === true) return "paleta propia"
   if (entry.basedOn === undefined) return "derivado no oficial"
   return `derivado no oficial de ${entry.basedOn.name} · ${entry.basedOn.author} · ${entry.basedOn.license}`

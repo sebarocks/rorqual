@@ -468,5 +468,5 @@ semántica por defecto, y `@accessibility` sobrescribe lo inferido.
 - [`kit.md`](kit.md) — especificación del kit: tokens de forma, contrato de temas v2, invariantes de
   contraste, procedencia y versionado.
 - [`web/ui/lib/themes.css`](../../web/ui/lib/themes.css) — implementación del contrato de color:
-  cinco paletas × dos modos × dieciocho roles.
+  seis paletas × dos modos × dieciocho roles.
 - [`../README.md`](../README.md) — índice y estado de los documentos de desarrollo.

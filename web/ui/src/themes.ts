@@ -1,7 +1,7 @@
 /**
  * Contrato de temas v2 y utilidades de procedencia/estado (`@rorqual/webui/themes`).
  *
- * Independiente de cualquier layout de chat o ventana de Ajustes: describe las cinco paletas, los
+ * Independiente de cualquier layout de chat o ventana de Ajustes: describe las seis paletas, los
  * dieciocho roles de color y los helpers puros de etiqueta y resumen.
  */
 
@@ -27,13 +27,14 @@ export const THEME_ROLES: readonly string[] = Object.freeze([
   "focus",
 ])
 
-/** Identificadores de las cinco paletas integradas en el contrato v2. */
+/** Identificadores de las seis paletas integradas en el contrato v2. */
 export const THEME_IDS: readonly string[] = Object.freeze([
   "classic",
   "zenbones",
   "nord",
   "catppuccin",
   "rosepine",
+  "radiocity",
 ])
 
 /** Modo de color resuelto en el DOM (`data-theme`). */
@@ -56,6 +57,7 @@ export interface ThemeEntry {
   readonly id: string
   readonly name: string
   readonly official?: boolean
+  readonly attribution?: string
   readonly basedOn?: ThemeProvenance
 }
 
@@ -88,7 +90,10 @@ export interface ThemeCatalog {
 }
 
 /** Devuelve la etiqueta legible de procedencia de una paleta. */
-export function themeSourceLabel(entry: Pick<ThemeEntry, "official" | "basedOn">): string {
+export function themeSourceLabel(
+  entry: Pick<ThemeEntry, "official" | "attribution" | "basedOn">,
+): string {
+  if (typeof entry.attribution === "string" && entry.attribution !== "") return entry.attribution
   if (entry.official === true) return "paleta propia"
   if (entry.basedOn === undefined) return "derivado no oficial"
   return `derivado no oficial de ${entry.basedOn.name} · ${entry.basedOn.author} · ${entry.basedOn.license}`

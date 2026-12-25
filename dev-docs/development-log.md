@@ -3700,3 +3700,30 @@ sistema ni código.
   pública (Nivel 1) y las superficies de runtime/UX —CLI, prompt/catálogo A2UI y clientes web—
   (Nivel 2), posponiendo el Nivel 3 (JSDoc público) al cierre de `api-publica.md` y dejando fuera
   `dev-docs/` e i18n. Sin cambios de código ni `D`.
+
+## Nuevo tema `Rorqual Radio City` (`radiocity`) para `web-a2ui` y `web-basic`
+
+- **Paleta y contrato v2.** Se añade la sexta paleta del contrato de temas v2 (`D297`, `D318`,
+  `D320`, `dev-docs/a2ui/kit.md`) en `web/ui/lib/themes.css`, `web/ui/lib/themes.js`
+  (`RORQUAL_TEMAS.version` sube a `2.1.0`), `web/ui/lib/theme.js` (`FALLBACK_TEMAS`) y
+  `web/ui/src/themes.ts` (`THEME_IDS`). Inspirada en la paleta pastel de `sebarocks/radio-cittsb`
+  (`#fefdca`, `#d6f2f1`, `#d6f9b5`, `#a5dee5`, `#70a1d7`, `#f47c7c`) bajo el nombre **Rorqual Radio
+  City** (`radiocity`). Se añade `attribution?: string` en `ThemeEntry` y `themeSourceLabel`
+  (`web/ui/src/themes.ts`, `web/a2ui/lib/theme-settings.js` y `web/basic/lib/theme-settings.js`)
+  para mostrar «Inspirado en Radio CITTSB - Sebarocks» en la tarjeta del selector.
+- **Claro y oscuro.** En claro se conservan `#fefdca` (`canvas`), `#d6f2f1` (`surface`) y `#d6f9b5`
+  (`surface-2` y `success-weak`), ajustando `ink` (`#1e3a56`), `border` (`#abc8cc`), `border-strong`
+  (`#86a2be`), `accent`/`focus` (`#3d6c9f`) y `danger` (`#b54347`) para cumplir WCAG AA (≥ 4,5:1)
+  con bordes suaves y menos saturados. En oscuro se mantiene la separación en tres bloques
+  cromáticos —oro oscuro `#292610` (`canvas`), cian petróleo `#103238` (`surface`) y verde lima
+  profundo `#1b3b17` (`surface-2`)— con bordes apagados (`#354a4f`/`#4a6370`), mientras que
+  `#a5dee5` (`muted`), `#70a1d7` (`accent`/`focus`), `#f47c7c` (`danger`), `#fefdca` (`warning`) y
+  `#d6f9b5` (`success`) entran con sus hex originales sin retoques.
+- **Clientes y documentación.** Ambos clientes (`web-a2ui` y `web-basic`) consumen la paleta
+  automáticamente desde `RORQUAL_TEMAS` sin marcado adicional; se actualizan
+  `web/a2ui/lib/theme-settings.js`, `web/basic/lib/theme-settings.js`, `web/ui/README.md`,
+  `dev-docs/a2ui/kit.md`, `dev-docs/a2ui/ui-generativa.md`, `dev-docs/mejoras/webui.md` y
+  `CHANGELOG.md`. Sin cambios en `deuda.md` ni nueva `D`.
+- **Validación.** `deno task generate:web`, pruebas de paridad/contraste, atribución y
+  `renderThemePanel` para `web-a2ui` y `web-basic` en `web/tests/themes.test.ts` y
+  `web/tests/webui.test.ts`, `deno fmt --check`, `deno lint` y `deno task verify` en 0.

@@ -1,7 +1,7 @@
 /**
  * Pruebas del contrato de temas v2 (`dev-docs/a2ui/kit.md` §3) y del controlador `/lib/theme.js`.
  *
- * Verifica la paridad exacta entre `web/ui/lib/themes.css` y `web/ui/lib/themes.js` (5 paletas ×
+ * Verifica la paridad exacta entre `web/ui/lib/themes.css` y `web/ui/lib/themes.js` (6 paletas ×
  * 2 modos × 18 roles), el formato hex minúsculo, `focus === accent`, procedencia obligatoria,
  * invariantes de contraste WCAG/kit y el modo reactivo `system` de `theme.js`.
  */
@@ -203,4 +203,101 @@ Deno.test("theme.js: soporta preferencia system reactiva, persistencia y suscrip
   assertEquals(theme.actual().mode, "light")
   // Tras `off()`, el último cambio no entra en `seen`.
   assertEquals(seen.length, 3)
+
+  // La paleta Radio City está en el temario de respaldo incluso sin RORQUAL_TEMAS cargado.
+  theme.definir("radiocity", "dark")
+  assertEquals(theme.actual(), { tema: "radiocity", mode: "dark", preference: "dark" })
+  assertEquals(dataset, { tema: "radiocity", theme: "dark" })
+})
+
+Deno.test("renderThemePanel: web-a2ui y web-basic renderizan Rorqual Radio City desde el catálogo", async () => {
+  const [themesSource, themeSource] = await Promise.all([
+    readSource("../ui/lib/themes.js"),
+    readSource("../ui/lib/theme.js"),
+  ])
+  const catalog = loadThemesCatalog(themesSource)
+
+  interface FakeNode {
+    readonly tag: string
+    readonly props: Record<string, unknown>
+    readonly children: FakeNode[]
+    textContent: string
+    replaceChildren(...nodes: FakeNode[]): void
+  }
+
+  const makeNode = (
+    tag: string,
+    props: Record<string, unknown> = {},
+    children: unknown[] = [],
+  ): FakeNode => {
+    const node: FakeNode = {
+      tag,
+      props,
+      children: children.filter((c): c is FakeNode => typeof c === "object" && c !== null),
+      textContent: typeof props.text === "string" ? props.text : "",
+      replaceChildren(...nodes: FakeNode[]) {
+        node.children.length = 0
+        node.children.push(...nodes)
+      },
+    }
+    return node
+  }
+
+  type RenderThemePanelFn = (options: {
+    readonly grid: FakeNode
+    readonly mode: FakeNode
+    readonly current: FakeNode
+    readonly theme: unknown
+    readonly catalogo: unknown
+    readonly createElement: typeof makeNode
+  }) => void
+
+  const clients: readonly [string, { readonly renderThemePanel: RenderThemePanelFn }][] = [
+    ["web-a2ui", await import("../a2ui/lib/theme-settings.js")],
+    ["web-basic", await import("../basic/lib/theme-settings.js")],
+  ]
+
+  for (const [label, mod] of clients) {
+    const dataset: Record<string, string> = {}
+    const fakeGlobal: Record<string, unknown> = {
+      document: { documentElement: { dataset } },
+      RORQUAL_TEMAS: catalog,
+    }
+    new Function("globalThis", themeSource)(fakeGlobal)
+    const theme = fakeGlobal.rorqualTheme as {
+      actual(): { tema: string; mode: string; preference: string }
+      definir(tema: string, preferencia: string): void
+    }
+
+    const grid = makeNode("div")
+    const mode = makeNode("div")
+    const current = makeNode("p")
+    mod.renderThemePanel({
+      grid,
+      mode,
+      current,
+      theme,
+      catalogo: catalog,
+      createElement: makeNode,
+    })
+
+    assertEquals(grid.children.length, THEME_IDS.length, `${label} card count`)
+    const radioCard = grid.children.find((card) =>
+      card.children.some((child) =>
+        child.children.some((nested) => nested.textContent === "Rorqual Radio City")
+      )
+    )
+    assert(radioCard !== undefined, `${label} must render Rorqual Radio City card`)
+    const sourceText = radioCard.children.find((c) => c.props.class === "theme-card-source")
+      ?.textContent
+    assertEquals(sourceText, "Inspirado en Radio CITTSB - Sebarocks")
+
+    const onClick = radioCard.props.onclick as () => void
+    onClick()
+    assertEquals(theme.actual().tema, "radiocity", `${label} click selects radiocity`)
+    assert(
+      current.textContent.includes("Rorqual Radio City"),
+      `${label} summary mentions Rorqual Radio City`,
+    )
+  }
 })

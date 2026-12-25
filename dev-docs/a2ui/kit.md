@@ -3,7 +3,7 @@
 | Campo      | Valor                                                                                                                                        |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado     | **Vigente.** Especificación del sistema de diseño; el contrato de color está cerrado en v2.                                                  |
-| Ámbito     | El cromo de `web-a2ui` y `web-basic`: tokens de forma, dieciocho roles de color, cinco paletas y dos modos.                                  |
+| Ámbito     | El cromo de `web-a2ui` y `web-basic`: tokens de forma, dieciocho roles de color, seis paletas y dos modos.                                   |
 | No toca    | El renderer y el catálogo A2UI ([`prototipo.md`](prototipo.md)); el tema no viaja al servidor ni forma parte de `createSurface` (A2UI v1.0). |
 | Artefactos | `web/ui/lib/tokens.css`, `web/ui/lib/themes.css`, `web/ui/lib/themes.js`, `web/ui/lib/theme.js`, `web/ui/lib/kit.css`.                       |
 
@@ -43,7 +43,7 @@ aparte en `web/ui/lib/kit.css`.
 
 ## 3. Contrato de temas v2
 
-Cinco paletas, dos modos y dieciocho roles. El contrato es **solo color**: qué significa cada rol y
+Seis paletas, dos modos y dieciocho roles. El contrato es **solo color**: qué significa cada rol y
 qué invariantes debe cumplir.
 
 ### 3.1 Artefactos
@@ -85,7 +85,7 @@ verifica su paridad exacta en cada ejecución de `deno task test`.
 
 ### 3.3 Invariantes
 
-1. **Dieciocho roles exactos** por tema y por modo. Los diez juegos (5 × 2) tienen las mismas
+1. **Dieciocho roles exactos** por tema y por modo. Los doce juegos (6 × 2) tienen las mismas
    claves.
 2. **Hex minúsculo** `#rrggbb` en todos los tokens.
 3. **`focus === accent`.** Un solo color de foco.
@@ -132,6 +132,10 @@ Cada entrada de `RORQUAL_TEMAS.themes` declara:
   Classic y Zenbones.
 - Nord: la variante clara es interpretación; Nord no publica tema claro oficial.
 - Rosé Pine no tiene verde: `success` es `foam` y `warning`, `gold`.
+- Radio City: paleta pastel inspirada en Radio CITTSB
+  (`attribution: "Inspirado en Radio CITTSB - Sebarocks"`); la variante oscura conserva los tres
+  bloques cromáticos (oro oscuro, cian petróleo y verde lima profundo) con los cinco colores vivos
+  originales (`#a5dee5`, `#70a1d7`, `#f47c7c`, `#fefdca` y `#d6f9b5`) sin retoques.
 
 ### 3.5 Versionado
 
@@ -164,7 +168,7 @@ entrada con `tokens` y procedencia en `web/ui/lib/themes.js` y añadir el id en 
 (`web/ui/src/themes.ts`) y `FALLBACK_TEMAS` (`web/ui/lib/theme.js`). Los clientes no necesitan
 marcado propio: sus tarjetas salen del catálogo.
 
-**Un rol.** Subir `contract` a `3`, migrar los diez juegos, `THEME_ROLES` y las entradas de
+**Un rol.** Subir `contract` a `3`, migrar los doce juegos, `THEME_ROLES` y las entradas de
 `themes.js`, adaptar los consumidores y actualizar esta especificación. No se improvisa con un hex
 suelto.
 
@@ -175,7 +179,7 @@ suelto.
 `web/tests/themes.test.ts` corre dentro de `deno task test` (y `test:node`) y verifica
 automáticamente:
 
-1. Paridad exacta entre `web/ui/lib/themes.css` y `web/ui/lib/themes.js` en las 5 paletas × 2 modos.
+1. Paridad exacta entre `web/ui/lib/themes.css` y `web/ui/lib/themes.js` en las 6 paletas × 2 modos.
 2. Los dieciocho roles exactos de §3.2 en hex minúsculo `#rrggbb`.
 3. `focus === accent`, procedencia obligatoria (`official: true` solo en `classic`) y todos los
    contrastes WCAG AA (≥ 4,5:1) y borde estructural (≥ 1,3:1) de §3.3.

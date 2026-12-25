@@ -1,13 +1,13 @@
 /* Rorqual · contrato de temas v2 (`@rorqual/webui`).
  *
- * `RORQUAL_TEMAS`: roles, cinco paletas con su procedencia, sus tokens y sus retoques. Lo consume
+ * `RORQUAL_TEMAS`: roles, seis paletas con su procedencia, sus tokens y sus retoques. Lo consume
  * cualquier cliente web sobre `@rorqual/webui`. El contrato está en `dev-docs/a2ui/kit.md` y los
  * selectores, en `themes.css`.
  */
 (function (root) {
   root.RORQUAL_TEMAS = {
     "contract": 2,
-    "version": "2.0.0",
+    "version": "2.1.0",
     "roles": [
       "canvas",
       "surface",
@@ -415,6 +415,108 @@
             "to": "#4595b6",
             "delta": 0.0196,
             "reason": "acento a 4,6:1"
+          }
+        ]
+      },
+      {
+        "id": "radiocity",
+        "name": "Rorqual Radio City",
+        "flag": null,
+        "official": false,
+        "attribution": "Inspirado en Radio CITTSB - Sebarocks",
+        "basedOn": {
+          "name": "Radio CITTSB",
+          "author": "Sebarocks",
+          "license": "propia",
+          "url": "https://github.com/sebarocks/radio-cittsb",
+          "variant": "paleta pastel; el oscuro conserva bloques amarillo, cian y lima"
+        },
+        "license": "propia",
+        "url": "https://github.com/sebarocks/radio-cittsb",
+        "sourceLabel": "Radio CITTSB · 6 colores base",
+        "note": "Paleta pastel de mantequilla, cian, menta, agua, azul cielo y coral. En claro se oscurecen tinta, acento, borde y peligro para WCAG AA; en oscuro se mantiene la separación cromática en tres bloques (oro oscuro, cian petróleo y verde lima profundo) con los cinco colores vivos originales sin retoques.",
+        "tokens": {
+          "light": {
+            "canvas": "#fefdca",
+            "surface": "#d6f2f1",
+            "surface-2": "#d6f9b5",
+            "ink": "#1e3a56",
+            "muted": "#45607c",
+            "border": "#abc8cc",
+            "border-strong": "#86a2be",
+            "accent": "#3d6c9f",
+            "accent-ink": "#ffffff",
+            "accent-weak": "#c3e4f2",
+            "danger": "#b54347",
+            "danger-ink": "#ffffff",
+            "danger-weak": "#fadcd9",
+            "warning": "#855a00",
+            "warning-weak": "#f7efb0",
+            "success": "#2e6b27",
+            "success-weak": "#d6f9b5",
+            "focus": "#3d6c9f"
+          },
+          "dark": {
+            "canvas": "#292610",
+            "surface": "#103238",
+            "surface-2": "#1b3b17",
+            "ink": "#f5f9f2",
+            "muted": "#a5dee5",
+            "border": "#354a4f",
+            "border-strong": "#4a6370",
+            "accent": "#70a1d7",
+            "accent-ink": "#0f1c2b",
+            "accent-weak": "#1a3d61",
+            "danger": "#f47c7c",
+            "danger-ink": "#211011",
+            "danger-weak": "#542024",
+            "warning": "#fefdca",
+            "warning-weak": "#474014",
+            "success": "#d6f9b5",
+            "success-weak": "#22461c",
+            "focus": "#70a1d7"
+          }
+        },
+        "changes": [
+          {
+            "mode": "claro",
+            "role": "ink",
+            "from": "#70a1d7",
+            "to": "#1e3a56",
+            "delta": 0.3569,
+            "reason": "tinta principal legible sobre amarillo y cian"
+          },
+          {
+            "mode": "claro",
+            "role": "border",
+            "from": "#a5dee5",
+            "to": "#abc8cc",
+            "delta": 0.0581,
+            "reason": "borde desaturado y suave a 1,5:1 sobre superficie"
+          },
+          {
+            "mode": "claro",
+            "role": "border-strong",
+            "from": "#70a1d7",
+            "to": "#86a2be",
+            "delta": 0.0445,
+            "reason": "borde fuerte menos saturado"
+          },
+          {
+            "mode": "claro",
+            "role": "accent",
+            "from": "#70a1d7",
+            "to": "#3d6c9f",
+            "delta": 0.1743,
+            "reason": "acento a 4,6:1 sobre superficie y blanco"
+          },
+          {
+            "mode": "claro",
+            "role": "danger",
+            "from": "#f47c7c",
+            "to": "#b54347",
+            "delta": 0.1822,
+            "reason": "peligro a 4,6:1 sobre superficie y blanco"
           }
         ]
       }

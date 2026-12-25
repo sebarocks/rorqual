@@ -13,7 +13,7 @@
 ;(function (global) {
   const TEMA_KEY = "rorqual-tema"
   const MODO_KEY = "rorqual-tema-modo"
-  const FALLBACK_TEMAS = ["classic", "zenbones", "nord", "catppuccin", "rosepine"]
+  const FALLBACK_TEMAS = ["classic", "zenbones", "nord", "catppuccin", "rosepine", "radiocity"]
   const MODOS = ["light", "dark"]
   const PREFERENCIAS = ["system", "light", "dark"]
   const listeners = new Set()

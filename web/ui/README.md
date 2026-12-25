@@ -26,7 +26,7 @@ deno add jsr:@rorqual/webui
 ## Hojas CSS en `/lib/*`
 
 - `/lib/tokens.css` — tokens de forma del kit (espaciado, tipografía, radios, sombras, movimiento).
-- `/lib/themes.css` — 18 roles de color × 5 paletas × 2 modos (compatible con swatches CSP-safe).
+- `/lib/themes.css` — 18 roles de color × 6 paletas × 2 modos (compatible con swatches CSP-safe).
 - `/lib/kit.css` — primitivas visuales neutras `.rq-*` (botones, campos, entradas, selectores,
   interruptores `.rq-switch`, badges, banners, tarjetas, diálogos, pestañas).
 - `/lib/markdown.css` — tipografía GFM genérica (`.rq-prose`) y cabecera de bloques de código

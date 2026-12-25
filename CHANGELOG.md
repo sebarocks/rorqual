@@ -3,6 +3,19 @@
 Los cambios de sistema o código se registran aquí. El detalle de desarrollo y las decisiones viven
 en `dev-docs/`.
 
+## Sin publicar
+
+### Añadido
+
+- **Tema `Rorqual Radio City` (`radiocity`) en `@rorqual/webui` (`web-a2ui` y `web-basic`).** Se
+  añade la sexta paleta al contrato de temas v2 (`RORQUAL_TEMAS` sube a `2.1.0`, con soporte de
+  `attribution` opcional en `ThemeEntry`/`themeSourceLabel` para mostrar «Inspirado en Radio CITTSB
+  - Sebarocks»). Inspirada en la paleta pastel de Radio CITTSB (`#fefdca`, `#d6f2f1`, `#d6f9b5`,
+    `#a5dee5`, `#70a1d7`, `#f47c7c`), con variante clara ajustada por OKLab para WCAG AA (≥ 4,5:1) y
+    variante oscura en tres bloques cromáticos (oro oscuro, cian petróleo y verde lima profundo)
+    donde los cinco colores vivos originales se usan sin retoques. Disponible automáticamente en el
+    selector de temas de `web-a2ui` y `web-basic`.
+
 ## 0.3.0 — publicado
 
 ### Añadido

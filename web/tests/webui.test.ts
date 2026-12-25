@@ -174,6 +174,14 @@ Deno.test("webui theme-settings: etiquetas de procedencia y resumen con preferen
     }),
     "derivado no oficial de Nord · Arctic Ice Studio · MIT",
   )
+  assertEquals(
+    themeSourceLabel({
+      official: false,
+      attribution: "Inspirado en Radio CITTSB - Sebarocks",
+      basedOn: { name: "Radio CITTSB", author: "Sebarocks", license: "propia" },
+    }),
+    "Inspirado en Radio CITTSB - Sebarocks",
+  )
   const themes = [
     { id: "classic", name: "Classic" },
     { id: "nord", name: "Nord" },
@@ -633,7 +641,8 @@ Deno.test("webui provider-panel: doc inyectable, filtro de modelos y errores seg
 })
 
 Deno.test("webui subpaths: exportaciones programáticas básicas coherentes", () => {
-  assertEquals(THEME_IDS.length, 5)
+  assertEquals(THEME_IDS.length, 6)
+  assert(THEME_IDS.includes("radiocity"))
   assertEquals(THEME_ROLES.length, 18)
   assertEquals(modeLabel("read-only"), "Solo lectura")
   assert(modeHelp("full").includes("workspace"))
