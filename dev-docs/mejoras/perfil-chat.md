@@ -66,17 +66,16 @@ La duda natural en un perfil sin workspace es si conviene ofrecer un directorio 
 sesión para que el agente cree notas o archivos intermedios. La evidencia del corpus de `research/`
 apunta a **empezar sin archivos temporales**:
 
-- **`hermes-agent`** ([`toolsets.py`](../../research/hermes-agent/toolsets.py#L170),
-  [`coding_context.py`](../../research/hermes-agent/agent/coding_context.py)): distingue
+- **`hermes-agent`** (`research/hermes-agent/toolsets.py`,
+  `research/hermes-agent/agent/coding_context.py`, corpus de estudio no versionado): distingue
   explícitamente la postura `coding` (workspace de código con `AGENTS.md`/`deno.json`) del toolset
   `safe`, que **excluye `file` y `terminal`** y deja únicamente red/medios. Además, su subsistema de
-  scratch temporal
-  ([`hermes_constants_scratch.py`](../../research/hermes-agent/hermes_constants_scratch.py)) supera
-  las 500 líneas solo para retención, limpieza por inactividad, permisos y procesos huérfanos.
-- **`UniiChat`** ([`prompt.txt`](../../research/UniiChat/prompt.txt),
-  [`Tools.ts`](../../research/UniiChat/Tools.ts)): agente conversacional sin workspace de proyecto;
-  no monta un scratch local de disco —la conversación y su memoria son el espacio de trabajo—, y las
-  herramientas de archivo solo aparecen si el usuario conecta explícitamente un dispositivo.
+  scratch temporal (`research/hermes-agent/hermes_constants_scratch.py`) supera las 500 líneas solo
+  para retención, limpieza por inactividad, permisos y procesos huérfanos.
+- **`UniiChat`** (`research/UniiChat/prompt.txt`, `research/UniiChat/Tools.ts`, corpus de estudio no
+  versionado): agente conversacional sin workspace de proyecto; no monta un scratch local de disco
+  —la conversación y su memoria son el espacio de trabajo—, y las herramientas de archivo solo
+  aparecen si el usuario conecta explícitamente un dispositivo.
 - **Utilidad real sin `shell`:** sin terminal ni intérprete de código (PTC), escribir archivos
   temporales en disco resuelve muy pocos casos de uso de chat puro y añade superficie de cuotas,
   limpieza y borrado al eliminar sesiones. Cuando haga falta intercambiar archivos en `chat`, el
@@ -118,7 +117,7 @@ rupturista y cómo conviven sesiones `chat` y sesiones de workspace en `web-basi
   fricción en los primeros turnos.
 
 **Qué decide.** El equilibrio entre fluidez de chat y protección frente a destinos locales/privados
-(recordando **D116** y [`red-extensiones.md`](red-extensiones.md)).
+(recordando **D116** y [`red-extensiones.md`](../archive/red-extensiones.md)).
 
 ### CH3 — ¿Cómo se combina `chat` con `web-a2ui`?
 
@@ -184,8 +183,8 @@ omitido para acompañar al modo elegido en CLI (`rorqual web-basic --profile cha
 
 - [`web-search.md`](web-search.md) — propuesta hermana para dotar de búsqueda web a todos los
   perfiles.
-- [`red-extensiones.md`](red-extensiones.md) — política de red de `web`, allowlist opcional y
-  aprobación por llamada.
+- [`red-extensiones.md`](../archive/red-extensiones.md) — política de red de `web`, allowlist
+  opcional y aprobación por llamada.
 - [`contexto.md`](contexto.md) — compactación, memoria y recuperación de contexto.
 - [`../a2ui/ui-generativa.md`](../a2ui/ui-generativa.md) — composición `web-a2ui` y uso de
   superficies.

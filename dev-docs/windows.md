@@ -24,7 +24,7 @@ cierren los distintos frentes de compatibilidad en esta plataforma.
 La dirección elegida e implementada para **P37** (**D321**) es el backend `mxc` en `@rorqual/sandbox`
 apoyado en **Microsoft Execution Containers (MXC)** (`@microsoft/mxc-sdk`, licencia MIT, mantenido
 y firmado por Microsoft). El diseño detallado vive en
-[`mejoras/sandbox-windows-mxc.md`](mejoras/sandbox-windows-mxc.md).
+[`archive/sandbox-windows-mxc.md`](archive/sandbox-windows-mxc.md).
 
 ### Cómo probarlo en una VM de Windows 11 24H2+
 
@@ -115,11 +115,11 @@ propio para Windows 10 en la v1):
 
 La puerta para un fallback opcional en Windows 10 mediante un binario externo instalado por el
 usuario (sin disfrazarlo de `mxc` en el reporte) queda analizada en
-[`mejoras/sandbox-windows-mxc.md`](mejoras/sandbox-windows-mxc.md#L240-L279) (§8).
+[`archive/sandbox-windows-mxc.md`](archive/sandbox-windows-mxc.md#L240-L279) (§8).
 
 ## 4. Referencias
 
-- [`mejoras/sandbox-windows-mxc.md`](mejoras/sandbox-windows-mxc.md) — propuesta técnica detallada
+- [`archive/sandbox-windows-mxc.md`](archive/sandbox-windows-mxc.md) — propuesta técnica detallada
   del backend MXC (**P37**).
 - [`confianza.md`](confianza.md) — postura de confianza vigente y receta de contenedor.
 - [`mejoras/contenedores.md`](mejoras/contenedores.md) — estudio de contenedores como entorno de

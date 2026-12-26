@@ -115,14 +115,16 @@ Transcripción:
 - Prompt por secciones, `AGENTS.md`/`CLAUDE.md`, medidor de tokens y compactación.
 - Skills: catálogo `name`+`description` y `load_skill` para cargar el cuerpo bajo demanda.
 - `fs`: lectura, escritura atómica, mutaciones, binarios, symlinks y `apply_patch`.
-- `run_command` y `http_fetch` con allowlist, timeout y límites de salida o tamaño.
+- `run_command`, `http_fetch` y `web_search` (en cascada: Brave, Tavily, SearXNG o respaldo nativo
+  del proveedor LLM) con allowlist, timeout y límites de salida o tamaño.
 - MCP por stdio y HTTP, con `tool_search` para exposición diferida.
 - Subagentes en proceso: `subagent_explore` y `subagent_work`.
 - Extensiones por perfil: instalar, retirar, listar y construir.
 - Sesiones JSONL con versión, agrupación por workspace, `fork`, `clone`, cuarentena y recarga.
 - Aprobación `allow`/`deny`/`ask`, reglas por workspace, auditoría y modo automático.
-- Contención `read-only`, `workspace-write` y `full`; en Linux, `workspace-write` envuelve los
-  procesos de `run_command` en `bwrap`, y en Windows 11 24H2+ usa Microsoft MXC.
+- Contención `read-only`, `workspace-write` y `full` con techo de ejecución por despliegue
+  (`--max-execution-mode`); en Linux, `workspace-write` envuelve los procesos de `run_command` en
+  `bwrap`, y en Windows 11 24H2+ usa Microsoft MXC.
 - Superficies: CLI, HTTP+SSE, cliente web, ACP y librería.
 
 ## Modos del CLI
@@ -143,12 +145,13 @@ Transcripción:
 
 ## Plataformas
 
-| Runtime             | Núcleo | Plataforma | Notas                                                                          |
-| ------------------- | ------ | ---------- | ------------------------------------------------------------------------------ |
-| Deno                | sí     | sí         | `Deno.*`; incluye el store de extensiones.                                     |
-| Node                | sí     | sí         | `node:*`; incluye el store de extensiones.                                     |
-| Bun                 | sí     | sí         | `Bun.spawn`/`serve`/`stdin`/`env`; el resto desde Node.                        |
-| Workers / navegador | sí     | no         | Núcleo y contrato `FsBackend`; backend R2/OPFS no implementado. MCP solo HTTP. |
+| Runtime            | Núcleo | Plataforma | Notas                                                                     |
+| ------------------ | ------ | ---------- | ------------------------------------------------------------------------- |
+| Deno               | sí     | sí         | `Deno.*`; incluye el store de extensiones.                                |
+| Node               | sí     | sí         | `node:*`; incluye el store de extensiones.                                |
+| Bun                | sí     | sí         | `Bun.spawn`/`serve`/`stdin`/`env`; el resto desde Node.                   |
+| Cloudflare Workers | sí     | no         | Núcleo y contrato `FsBackend`; backend R2 no implementado. MCP solo HTTP. |
+| Navegador          | sí     | no         | Núcleo y contrato `FsBackend`; backend OPFS/IndexedDB no implementado.    |
 
 No hay dependencias externas obligatorias de runtime; los tests usan `@std/assert`. En Windows,
 `@rorqual/harness-node` declara `@microsoft/mxc-sdk` como dependencia opcional para el sandbox MXC.

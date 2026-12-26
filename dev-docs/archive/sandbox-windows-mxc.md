@@ -1,5 +1,8 @@
 # Sandbox de procesos en Windows con Microsoft MXC — propuesta
 
+> **Histórico.** Implementado y verificado en Windows 11 24H2+ (`D321` cierra `P37`). La guía
+> vigente vive en [`../windows.md`](../windows.md). Se conserva como registro de diseño.
+
 | Campo        | Valor                                                                                                                                                                     |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | Deuda **P37** (backend de Windows, abierta al cerrar la Fase 16 con **D233–D238**) y disponibilidad GA de Microsoft Execution Containers (MXC v1.0, octubre de 2026)      |

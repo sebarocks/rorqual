@@ -3,7 +3,7 @@
 | Campo  | Valor                                                       |
 | ------ | ----------------------------------------------------------- |
 | Estado | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito | D1–D328.                                                    |
+| Ámbito | D1–D330.                                                    |
 | Fuente | `development-log.md` y los documentos de cada frente.       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
@@ -835,7 +835,7 @@ Responde Q16 y Q17. Un comando afecta a la CLI entera y la presentación es de l
 una sesión; un artefacto se monta por sesión (S1/S3) y sigue aportando solo tools. El seam para
 extender la CLI es un componente raíz en código (`RootOptions.plugins`), no un artefacto aprobado.
 Si algún día el artefacto alcanza la superficie —S3-lite de
-[`serve-plugin-first.md`](serve-plugin-first.md)— esa decisión se revisa: hoy no se promete.
+[`serve-plugin-first.md`](archive/serve-plugin-first.md)— esa decisión se revisa: hoy no se promete.
 
 **D175 · Un comando declara `requires` y `/help` se deriva del registro.** La tabla es la única
 fuente: no puede quedar obsoleta como la cadena de M15. `requires` se comprueba al despachar y
@@ -2639,15 +2639,15 @@ quiera services propios puede repetir el patrón de fachada.
 retiran los addons opcionales.** (cerrada)
 
 **Contexto.** El descubrimiento dinámico de addons (D312) falla de forma distinta al instalar
-globalmente en cada runtime ([`instalacion-global.md`](instalacion-global.md)): `deno install -g` no
-dispone de instalación global de librerías ni de import map compartido, y en npm los
-`peerDependencies` del addon no ven `@rorqual/harness` anidado bajo `harness-node/node_modules`.
-Pasar las dependencias a `dependencies` normales en npm tampoco sirve: duplica `@rorqual/launcher`
-en `node_modules` y rompe `instanceof LauncherError`, el mismo fallo medido al bundlear el modo en
-un solo `mod.js` ([`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md) §10.2).
-Además, ~95 % de `web/basic/src/mode.ts` y `web/a2ui/src/mode.ts` es cableado HTTP repetido, y el
-backend de A2UI ya vive en `@rorqual/launcher`. Los addons nunca estuvieron pensados como API para
-terceros.
+globalmente en cada runtime ([`instalacion-global.md`](archive/instalacion-global.md)):
+`deno install -g` no dispone de instalación global de librerías ni de import map compartido, y en
+npm los `peerDependencies` del addon no ven `@rorqual/harness` anidado bajo
+`harness-node/node_modules`. Pasar las dependencias a `dependencies` normales en npm tampoco sirve:
+duplica `@rorqual/launcher` en `node_modules` y rompe `instanceof LauncherError`, el mismo fallo
+medido al bundlear el modo en un solo `mod.js`
+([`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md) §10.2). Además, ~95 % de
+`web/basic/src/mode.ts` y `web/a2ui/src/mode.ts` es cableado HTTP repetido, y el backend de A2UI ya
+vive en `@rorqual/launcher`. Los addons nunca estuvieron pensados como API para terceros.
 
 **Alternativas.** (1) Parchear D312 por gestor de paquetes: inviable en Deno global y roto por
 duplicación de clases en npm. (2) Convertir los clientes web directamente en cierres de extensión

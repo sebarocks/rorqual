@@ -17,7 +17,7 @@ cuál fue una dirección. No es un plan de implementación: las entregas viven e
 ## 1. Propósito
 
 Las definiciones de los niveles estaban dispersas:
-[`serve-plugin-first.md`](serve-plugin-first.md#L44-L80) las cita para justificar que su plan se
+[`serve-plugin-first.md`](archive/serve-plugin-first.md#L44-L80) las cita para justificar que su plan se
 queda en el nivel 2, [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) §11 las usa para situar la UI,
 y [`archive/fase-14-plan.md`](archive/fase-14-plan.md#L357-L371) registra el nivel 3 como dirección
 no comprometida. Faltaba un documento que las reuniera y dijera, sin ambigüedad, qué es cada una.
@@ -222,7 +222,7 @@ la resolvió aprobando el plan con `y/n/a`. P21 (descomposición de `serve`) que
 
 ### 7.1 `serve` plugin-first
 
-[`serve-plugin-first.md`](serve-plugin-first.md) se queda explícitamente en el nivel 2: descompone
+[`serve-plugin-first.md`](archive/serve-plugin-first.md) se queda explícitamente en el nivel 2: descompone
 `serve` según D131, abre su superficie a artefactos de perfil con `mount: "profile"` y propone
 S3-lite (un contexto de perfil, hermano de las sesiones). No implementa el nivel 3; en ese
 documento el modo sigue siendo composición en código. **S3-lite está implementado desde M20
@@ -322,7 +322,7 @@ queda una estación por delante del nivel 2.
 ## Apéndice. Evidencia
 
 - Plugin-first y niveles: [`plugin-first.md`](plugin-first.md), D131;
-  [`serve-plugin-first.md`](serve-plugin-first.md) §3;
+  [`serve-plugin-first.md`](archive/serve-plugin-first.md) §3;
   [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) §11.
 - Nivel 2 histórico: [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md),
   [`archive/fase-14-plan.md`](archive/fase-14-plan.md), [`development-log.md`](development-log.md)

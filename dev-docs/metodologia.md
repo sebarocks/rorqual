@@ -7,7 +7,7 @@
 | Ámbito          | Cómo se registra, implementa, verifica, documenta y publica el trabajo.                                                                                                                                                                                             |
 | Base            | [`metodologia-historica.md`](metodologia-historica.md): el diagnóstico de las seis épocas y de la deriva observada.                                                                                                                                                 |
 | Documentos      | [`decisiones.md`](decisiones.md) (texto de las decisiones), [`deuda.md`](deuda.md) (registro único de deuda), [`development-log.md`](development-log.md) (log), [`README.md`](README.md), [`distribucion.md`](distribucion.md), [`smoke-tests.md`](smoke-tests.md). |
-| Última revisión | 2026-12-17.                                                                                                                                                                                                                                                         |
+| Última revisión | 2026-12-25.                                                                                                                                                                                                                                                         |
 
 ---
 
@@ -32,13 +32,13 @@
 
 ## 2. Unidades
 
-| Unidad               | Qué es                                                                  | Artefacto                                                                                                  | Vida                               |
-| -------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| **Decisión**         | Elección de comportamiento o contrato, con alternativas y consecuencias | Entrada `D` en [`decisiones.md`](decisiones.md)                                                            | Hasta que se retira o se reemplaza |
-| **Deuda**            | Hueco conocido, con severidad, dueño y condición de cierre              | Entrada `P` en [`deuda.md`](deuda.md)                                                                      | Hasta que se cierra o se descarta  |
-| **Nota o propuesta** | Diseño no comprometido, con preguntas abiertas                          | Archivo en `dev-docs/mejoras/` o nota de diseño                                                            | Hasta que se adopta o se archiva   |
-| **Cambio**           | Trabajo entregado: código, documentación o ambos                        | Sección en [`development-log.md`](development-log.md) y entrada en `CHANGELOG.md` si toca sistema o código | Permanente como historia           |
-| **Release**          | Versión publicada                                                       | `CHANGELOG.md` y [`../docs/versiones.md`](../docs/versiones.md)                                            | Permanente como historia           |
+| Unidad               | Qué es                                                                  | Artefacto                                                       | Vida                               |
+| -------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------- |
+| **Decisión**         | Elección de comportamiento o contrato, con alternativas y consecuencias | Entrada `D` en [`decisiones.md`](decisiones.md)                 | Hasta que se retira o se reemplaza |
+| **Deuda**            | Hueco conocido, con severidad, dueño y condición de cierre              | Entrada `P` en [`deuda.md`](deuda.md)                           | Hasta que se cierra o se descarta  |
+| **Nota o propuesta** | Diseño no comprometido, con preguntas abiertas                          | Archivo en `dev-docs/mejoras/` o nota de diseño                 | Hasta que se adopta o se archiva   |
+| **Cambio**           | Trabajo entregado: código, documentación o ambos                        | Sección en [`development-log.md`](development-log.md)           | Permanente como historia           |
+| **Release**          | Versión publicada                                                       | `CHANGELOG.md` y [`../docs/versiones.md`](../docs/versiones.md) | Permanente como historia           |
 
 No se crean nuevas `M`, etapas, fases, frentes ni cortes. Lo existente queda en el registro
 histórico ([`archive/`](archive/) y [`metodologia-historica.md`](metodologia-historica.md)).
@@ -77,11 +77,11 @@ Un cambio no necesita ficha propia: su registro es la sección del log, y su dec
 
 No todos los cambios necesitan auditoría adversarial. La revisión se escala:
 
-| Riesgo    | Cuándo                                                                                | Qué exige                                                          |
-| --------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| **Bajo**  | Documentación, UI presentacional, refactor sin contrato                               | Autorevisión + `verify`.                                           |
-| **Medio** | Capacidad nueva, tool nueva, cambio de prompt o de formato aditivo                    | Autorevisión + pruebas de contrato + smoke del camino real.        |
-| **Alto**  | `fs`, `shell`, `web`, `approval`, credenciales, formato de sesión/perfil, API pública | Todo lo anterior + sonda adversarial + revisión de compatibilidad. |
+| Riesgo    | Cuándo                                                                                | Qué exige                                                                             |
+| --------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **Bajo**  | Documentación; UI presentacional o refactor sin contrato                              | Documentación: autorevisión de enlaces y claridad (sin `verify`). Código: + `verify`. |
+| **Medio** | Capacidad nueva, tool nueva, cambio de prompt o de formato aditivo                    | Autorevisión + pruebas de contrato + smoke del camino real.                           |
+| **Alto**  | `fs`, `shell`, `web`, `approval`, credenciales, formato de sesión/perfil, API pública | Todo lo anterior + sonda adversarial + revisión de compatibilidad.                    |
 
 La sonda adversarial es un guion reproducible que intenta romper la garantía desde fuera del camino
 feliz. Se ejecuta contra el harness real, se documenta en la entrada del log y se elimina al cerrar.
@@ -92,14 +92,18 @@ No se guarda como código de producto.
 Un cambio se cierra solo si:
 
 - [ ] La comprobación de aceptación se cumplió y la evidencia está en la entrada del log.
-- [ ] `deno task verify` sale en 0, con el código de salida real.
+- [ ] Si toca código o configuración de paquetes, `deno task verify` sale en 0, con el código de
+      salida real (los cambios puramente documentales se verifican revisando enlaces y claridad, sin
+      correr `check` ni `verify`).
 - [ ] Las pruebas nuevas cubren el comportamiento y la regresión.
 - [ ] La compatibilidad está declarada y, si es rupturista, tiene migración y aviso.
 - [ ] `decisiones.md` escribe la decisión.
 - [ ] `deuda.md` refleja la deuda que se abre o se cierra.
-- [ ] `CHANGELOG.md` tiene la entrada si el cambio toca sistema o código.
 - [ ] La documentación viva (`docs/`, `dev-docs/`) está actualizada.
 - [ ] La entrada de trabajo está en [`development-log.md`](development-log.md).
+
+`CHANGELOG.md` no se actualiza en cada cambio o commit: se compila al preparar una release (cambio
+de versión, §9.3) a partir de [`development-log.md`](development-log.md).
 
 ### 3.5 Aborto o reencuadre
 
@@ -222,8 +226,9 @@ una intención. Al verificarla, la fila se mueve a la tabla de cerradas con su e
 
 ### 6.3 Reglas
 
-- **`verify` es obligatorio** antes de integrar y antes de publicar. Un cierre sin `verify` en 0 no
-  existe.
+- **`verify` es obligatorio** antes de integrar cambios de código o configuración de paquetes y
+  antes de publicar. Los cambios puramente documentales no requieren `check` ni `verify`: se
+  verifican revisando enlaces y claridad (§6.2).
 - **Las pruebas de bug nacen en rojo.** Una prueba que nunca falló no demuestra que el defecto
   estuviera cubierto.
 - **Los smokes no están en `verify`.** Son opt-in, usan piezas reales y su resultado es diagnóstico
@@ -451,7 +456,7 @@ retirada)
 - [ ] Las pruebas nuevas fallan sin el cambio.
 - [ ] La superficie pública no cambió o el cambio está declarado.
 - [ ] La migración existe si el formato cambió.
-- [ ] La documentación, el `CHANGELOG` y `deuda.md` están al día.
+- [ ] La documentación, `decisiones.md`, `deuda.md` y `development-log.md` están al día.
 - [ ] La deuda abierta tiene severidad, dueño y salida.
 - [ ] Hay un plan de reversión para el riesgo alto.
 
@@ -467,9 +472,10 @@ retirada)
 
 ## Apéndice A. Cambios de método
 
-| Fecha      | Cambio                                                                                     | Motivo                                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| 2026-12-17 | Se retiran frentes y cortes; la deuda pasa a [`deuda.md`](deuda.md); no hay cadencia fija. | El método exigía artefactos que nunca se usaron; la deuda estaba dispersa y la cadencia no se cumplía. |
+| Fecha      | Cambio                                                                                                            | Motivo                                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 2026-12-17 | Se retiran frentes y cortes; la deuda pasa a [`deuda.md`](deuda.md); no hay cadencia fija.                        | El método exigía artefactos que nunca se usaron; la deuda estaba dispersa y la cadencia no se cumplía. |
+| 2026-12-25 | `CHANGELOG.md` registra solo cambios de versión (al preparar una release), sin sección `Sin publicar` por commit; los cambios puramente documentales no requieren `check` ni `verify`. | Evitar duplicar el registro por commit entre `development-log.md` y `CHANGELOG.md`, y alinear `AGENTS.md`/§3.4/§6.3 con §6.2. |
 
 La revisión de 0.1.0 y la comparación con el método anterior viven en
 [`metodologia-historica.md`](metodologia-historica.md).
@@ -502,7 +508,9 @@ CHANGELOG.md                     notas de release (raíz)
 
 - No se abren fases, `M`, etapas, frentes ni cortes.
 - No se copian recuentos en la guía, el README o las notas.
-- No se cierra un cambio sin verificación, sin registro en el log o sin `CHANGELOG` si toca código.
+- No se cierra un cambio sin verificación ni sin registro en el log.
+- No se escriben entradas por commit (`Sin publicar`) en `CHANGELOG.md`: se compila al preparar una
+  release.
 - No se publica una release con `S1` abiertas.
 - No se retira una superficie pública sin aviso y migración.
 - No se reescribe un documento archivado.

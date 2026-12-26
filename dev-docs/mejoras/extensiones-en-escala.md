@@ -140,9 +140,9 @@ claves con más autoridad —`approval` y `prompt`— no aparecen en el informe 
 **d) Una tool registrada por una extensión puede no pedir aprobación.** `approval` es opcional en
 `ToolDefinition` ([`contracts.ts`](../../rorqual/src/contracts.ts#L139-L150)): si el artefacto no la
 declara, la tool se ejecuta sin tarjeta por llamada. Las capacidades `fs` y `shell` autorizan por su
-cuenta cuando mutan; `web` autoriza toda petición desde [`red-extensiones.md`](red-extensiones.md).
-Pero la lectura de archivos no pasa por tarjeta, y una tool de la extensión sigue pudiendo no
-pedirla.
+cuenta cuando mutan; `web` autoriza toda petición desde
+[`red-extensiones.md`](../archive/red-extensiones.md). Pero la lectura de archivos no pasa por
+tarjeta, y una tool de la extensión sigue pudiendo no pedirla.
 
 ### 2.2 Por qué importa al crecer
 
@@ -428,8 +428,8 @@ archivo y otra que haga `try` sin escribir el perfil.
 - Secretos y configuración por perfil: son un hueco de capacidades, no de autoridad; merecen su
   propia nota.
 - La red de las extensiones (`web`): se decidió e implementó en
-  [`red-extensiones.md`](red-extensiones.md): hosts opcionales (ausente = todos) y aprobación por
-  llamada.
+  [`red-extensiones.md`](../archive/red-extensiones.md): hosts opcionales (ausente = todos) y
+  aprobación por llamada.
 - Un kit de conformidad (**D155**): se discute en [`prompt-autoria.md`](prompt-autoria.md).
 
 ## 9. Relación
@@ -440,9 +440,9 @@ archivo y otra que haga `try` sin escribir el perfil.
   decide sobre `consumes`, informe y límites cambia lo que ese documento debe decir.
 - El problema D y el §5 de [`prompt-autoria.md`](prompt-autoria.md) comparten la recomendación:
   archivos en disco, un identificador de build y un paso de prueba antes de instalar.
-- [`red-extensiones.md`](red-extensiones.md) implementó «todos los hosts con aprobación por
-  llamada»; el §6 de este documento y esa nota comparten la regla de que la aprobación debe cubrir
-  lo que se ejecuta.
+- [`red-extensiones.md`](../archive/red-extensiones.md) implementó «todos los hosts con aprobación
+  por llamada»; el §6 de este documento y esa nota comparten la regla de que la aprobación debe
+  cubrir lo que se ejecuta.
 - [`smoke-tests.md`](../smoke-tests.md) y **P49**: un eval de autoría con tareas más grandes que
   `slugify` es la forma de medir si estos bordes aparecen en la práctica.
 - [`development-log.md`](../development-log.md) etapas 31–32: el recorrido que sí funciona y la

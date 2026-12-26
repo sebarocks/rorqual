@@ -12,10 +12,11 @@ contrato del prototipo, sistema de diseño y su especificación.
 | [`kit.md`](kit.md)                     | Especificación del kit: tokens de forma, contrato de temas v2 (dieciocho roles), invariantes de contraste, procedencia y versionado.                                                                    |
 
 El kit es una especificación, no un artefacto de exploración: sus tokens y su contrato de color
-viven en la capa compartida `web/ui/lib/` (`tokens.css`, `themes.css`, `themes.js`, `theme.js`,
-`theme-settings.css`, `theme-settings.js` y `kit.css`) y en los dos `styles.css` de los clientes; su
-significado está en [`kit.md`](kit.md). El material de estudio que llevó hasta ellos no se versiona
-y no se cita como evidencia.
+viven en la capa compartida `web/ui/lib/` (`tokens.css`, `themes.css`, `themes.js`, `theme.js` y
+`kit.css`), mientras que los paneles específicos de Ajustes (`theme-settings.css`,
+`theme-settings.js`, `provider-panel.js`) viven en cada cliente (`web/a2ui/lib/` y `web/basic/lib/`,
+`D330`); su significado está en [`kit.md`](kit.md). El material de estudio que llevó hasta ellos no
+se versiona y no se cita como evidencia.
 
 ## Estado
 
@@ -29,10 +30,10 @@ assets; el módulo compartido de markdown gana la marca `@ui:` de forma aditiva.
 **Corte 2 cerrado (D291, D292).** El cliente ya dibuja superficies reales del fixture con un
 renderer vanilla en `web/a2ui/lib/a2ui/renderer.js`: reconciliación por instancia, dos vías del data
 model, `@checks`, plantillas con `@index`, congelado con `inert` y rechazo visible con código y
-`path`. Las seis funciones del catálogo viven en `functions.js`. Los cinco temas v2 viven en la capa
-compartida `web/ui/lib/themes.css` (y `themes.js`), el contrato de color que especifica
-[`kit.md`](kit.md); `web-basic` y `web-a2ui` comparten ese contrato y la pestaña Tema de Ajustes
-(D297, D318, D320).
+`path`. Las seis funciones del catálogo viven en `functions.js`. Los seis temas v2 viven en la capa
+compartida `web/ui/lib/themes.css` (y `themes.js`, versión `2.1.0`), el contrato de color que
+especifica [`kit.md`](kit.md); `web-basic` y `web-a2ui` comparten ese contrato y mantienen su propia
+pestaña Tema en Ajustes (`D297`, `D318`, `D320`, `D330`).
 
 **Corte 3 cerrado (D293, D294).** El agente ya dibuja superficies reales: la tool `render_ui`
 (`launcher/src/a2ui/tool.ts`) valida el lote contra el catálogo con un store por sesión y devuelve

@@ -3,7 +3,7 @@
 | Campo        | Valor                                                                                                                                                                                                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Estado       | **Hoja de ruta acordada (revisión 3).** `D317`–`D319` cerradas en `0.2.0`; `E1`–`E7`, `E9` quedan como arquitectura objetivo (ameritan `MINOR` sucesivos, sin número fijo) y se formalizan al abrir cada corte.                                                                                  |
-| Origen       | [`instalacion-global.md`](../instalacion-global.md) (los addons fallan distinto en cada runtime) y [`extensiones-en-escala.md`](extensiones-en-escala.md) (problemas A–D y §6, camino a paquetes).                                                                                               |
+| Origen       | [`instalacion-global.md`](../archive/instalacion-global.md) (los addons fallan distinto en cada runtime) y [`extensiones-en-escala.md`](extensiones-en-escala.md) (problemas A–D y §6, camino a paquetes).                                                                                       |
 | Ámbito       | Salida de `0.2.0` (`D317`–`D319`), identidad por cierre, paquetes, contrato de runtime, autoridad declarada, bucle de autoría, assets, instalación global y XDG.                                                                                                                                 |
 | Decisiones   | **Aceptadas para `0.2.0`:** `D317` (retira addons D312; web incluido en CLI), `D318` (`@rorqual/webui`), `D319` (XDG, formaliza E8). **Propuestas (ameritan `MINOR`):** E1–E7, E9 (revisan D210, D223 y **P19**).                                                                                |
 | Documentos   | [`modelo-extensiones.md`](../modelo-extensiones.md), [`extensiones-en-escala.md`](extensiones-en-escala.md), [`plan-extensiones-0.1.0.md`](plan-extensiones-0.1.0.md), [`web-paquetes.md`](../web-paquetes.md), [`distribucion.md`](../distribucion.md), [`../decisiones.md`](../decisiones.md). |
@@ -547,7 +547,7 @@ que «bundlear todo» no es una solución de fondo.
   documento lo adopta y añade la pieza que faltaba: el contrato de runtime.
 - [`web-paquetes.md`](../web-paquetes.md) describe D312; el descubrimiento de addons se reemplaza,
   el empaquetado de assets y modos se conserva como cierre.
-- [`instalacion-global.md`](../instalacion-global.md) registra la limitación actual; la salida no es
-  arreglar cada gestor, es instalar el cierre en el home.
+- [`instalacion-global.md`](../archive/instalacion-global.md) registra la limitación actual; la
+  salida no es arreglar cada gestor, es instalar el cierre en el home.
 - [`distribucion.md`](../distribucion.md) fija JSR + npm; el fetch puede usar JSR y el install no
   depende del registro.

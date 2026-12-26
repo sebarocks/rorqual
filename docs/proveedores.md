@@ -4,10 +4,10 @@ Rorqual no trae rutas de proveedor preconfiguradas. Antes de usar `ask`, `repl` 
 crear una ruta, resolver su credencial si la necesita, ejecutar `connect` y elegir un modelo.
 
 ```bash
-deno task rorqual config
-deno task rorqual providers list
-deno task rorqual providers connect ID_DE_RUTA
-deno task rorqual providers login ID_DE_RUTA
+rorqual config
+rorqual providers list
+rorqual providers connect ID_DE_RUTA
+rorqual providers login ID_DE_RUTA
 ```
 
 `config` abre un menú con el estado y las operaciones: agregar o editar una ruta, probar conexión,

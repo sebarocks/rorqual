@@ -1,13 +1,13 @@
 # Distribución de Stroma y Rorqual
 
-**Estado.** `0.2.2` está publicada en JSR y npm. El mapa vigente (`tools/packages.ts`) tiene **trece
+**Estado.** `0.3.0` está publicada en JSR y npm. El mapa vigente (`tools/packages.ts`) tiene **trece
 paquetes y veintiuna publicaciones**: diez paquetes en JSR y once en npm. `@rorqual/harness-bun` ya
 no es un paquete: Node y Bun comparten `@rorqual/harness-node` (D313). Los clientes web `web-basic`
-y `web-a2ui` se incluyen en los arneses CLI (D317) y comparten `@rorqual/webui` (D318, D320);
-`@rorqual/harness-node` declara `@microsoft/mxc-sdk` como dependencia opcional para el sandbox de
-Windows (D321). El build npm y los `bin` están implementados (`tools/build-npm.ts`); los once
-paquetes npm construyen `dist/`. El procedimiento de release vive en `tools/release.ts` y el smoke
-del artefacto en `tools/artifact-smoke.ts`.
+y `web-a2ui` se incluyen en los arneses CLI (D317) y comparten `@rorqual/webui` (D318, D320,
+recortado a primitivas mínimas en D330); `@rorqual/harness-node` declara `@microsoft/mxc-sdk` como
+dependencia opcional para el sandbox de Windows (D321). El build npm y los `bin` están implementados
+(`tools/build-npm.ts`); los once paquetes npm construyen `dist/`. El procedimiento de release vive
+en `tools/release.ts` y el smoke del artefacto en `tools/artifact-smoke.ts`.
 
 ## 1. Decisión
 

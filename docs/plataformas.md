@@ -55,9 +55,13 @@ macOS, Windows 10 y Windows 11 anteriores a 24H2 los modos que prometen contenci
 
 ## Workers y navegador
 
-El núcleo corre en Workers y navegador. No hay plataforma para ese runtime: `fs` necesita un
-`FsBackend` (R2 u OPFS) que todavía no existe, y MCP solo funciona por HTTP. `shell` no está
-disponible porque no hay procesos.
+El núcleo corre en Cloudflare Workers y en navegador, pero son dos targets separados y ninguno tiene
+todavía paquete de plataforma:
+
+- **Cloudflare Workers:** necesita un `FsBackend` (por ejemplo R2) que todavía no existe; MCP
+  funciona solo por HTTP y `shell` no está disponible porque no hay procesos.
+- **Navegador:** necesita un `FsBackend` sobre almacenamiento de navegador (OPFS/IndexedDB) y
+  transporte compatible; tampoco tiene procesos para `shell`.
 
 «Todos los runtimes» significa que el núcleo no elige por ti y que cada host declara qué puede
 ofrecer. Un runtime sin procesos no ofrece `run_command`; eso es una capacidad no disponible, no un

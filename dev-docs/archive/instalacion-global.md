@@ -1,11 +1,12 @@
 # Instalación global: binario y addons
 
-**Estado.** Nota histórica sobre la limitación de `0.1.1` con los addons web. **Cerrada y superada
-por `D317`–`D319` (`0.2.0`):** los addons opcionales se retiraron, `@rorqual/web-basic` y
-`@rorqual/web-a2ui` (sobre `@rorqual/webui`) vienen incluidos directamente en los arneses CLI, y las
-guías vigentes viven en [`../docs/uso-deno.md`](../docs/uso-deno.md),
-[`../docs/uso-node.md`](../docs/uso-node.md), [`../docs/uso-bun.md`](../docs/uso-bun.md) y
-[`../docs/versiones.md`](../docs/versiones.md).
+> **Histórico.** Nota cerrada sobre la limitación de `0.1.1` con los addons web, superada por
+> `D317`–`D319` (`0.2.0`): los addons opcionales se retiraron y `@rorqual/web-basic` y
+> `@rorqual/web-a2ui` (sobre `@rorqual/webui`) vienen incluidos en los arneses CLI. Las guías
+> vigentes viven en [`../../docs/uso-deno.md`](../../docs/uso-deno.md),
+> [`../../docs/uso-node.md`](../../docs/uso-node.md),
+> [`../../docs/uso-bun.md`](../../docs/uso-bun.md) y
+> [`../../docs/versiones.md`](../../docs/versiones.md). Se conserva como registro histórico.
 
 El binario `rorqual` funciona en los tres runtimes. Los addons web no siempre: el arnés resuelve el
 paquete del addon desde su propia instalación (`import.meta.resolve` y luego `import`), y eso choca

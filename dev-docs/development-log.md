@@ -3727,3 +3727,33 @@ sistema ni código.
 - **Validación.** `deno task generate:web`, pruebas de paridad/contraste, atribución y
   `renderThemePanel` para `web-a2ui` y `web-basic` en `web/tests/themes.test.ts` y
   `web/tests/webui.test.ts`, `deno fmt --check`, `deno lint` y `deno task verify` en 0.
+
+## Higiene documental y política de `CHANGELOG.md`
+
+- **Archivo de documentos cerrados o superados.** Se mueven a `dev-docs/archive/` (con banner
+  histórico, sin reescribir su contenido) `serve-plugin-first.md`, `instalacion-global.md`,
+  `mejoras/sandbox-windows-mxc.md` y `mejoras/red-extensiones.md`, actualizando todos los enlaces
+  entrantes en documentos vivos (`dev-docs/README.md`, `modo-serve.md`, `nivel-3.md`,
+  `niveles-plugin-first.md`, `decisiones.md`, `windows.md`, `a2ui/prototipo.md`,
+  `mejoras/web-como-extensiones.md`, `mejoras/extensiones-en-escala.md`, `mejoras/perfil-chat.md` y
+  `mejoras/web-search.md`).
+- **Alineación de documentos vivos y de usuario.** Se actualizan `README.md` (mención de
+  `web_search`, `--max-execution-mode` y separación Cloudflare Workers / navegador),
+  `docs/proveedores.md` (comandos `rorqual` neutrales al runtime), `docs/plataformas.md` (separación
+  Workers y navegador), `dev-docs/README.md` (se añaden `confianza.md`, `modelo-extensiones.md` y
+  `a2ui/README.md` al índice), `dev-docs/decisiones.md` (`Ámbito: D1–D330`),
+  `dev-docs/distribucion.md` (`0.3.0` y `D330`), `dev-docs/a2ui/README.md` (seis temas v2 y recorte
+  `D330`), `dev-docs/nivel-3.md` (deuda real `P20` y `P28`) y `dev-docs/mejoras/web-search.md`
+  (mención de `D329`).
+- **Enlaces a `research/` no versionado.** Se sustituyen los enlaces markdown rotos hacia
+  `research/...` en documentos vivos (`dev-docs/proveedores.md`, `dev-docs/mejoras/perfil-chat.md` y
+  `dev-docs/mejoras/web-search.md`) por referencias en texto/código que conservan la procedencia sin
+  romper en clones limpios.
+- **Cambios de método sobre `CHANGELOG.md` y verificación documental.** `CHANGELOG.md` pasa a
+  registrar solo cambios de versión (al preparar una release), retirando la sección `Sin publicar`
+  por commit (el trabajo en curso vive en este log). Además se aclara que los cambios puramente
+  documentales no requieren `deno task check` ni `deno task verify` (basta revisar enlaces y
+  claridad). Anotado en `AGENTS.md`, `dev-docs/README.md` y `dev-docs/metodologia.md` (§2, §3.3,
+  §3.4, §6.3, §13.3, Apéndices A y C). Sin nueva `D` ni cambios de código.
+- **Validación.** Chequeo de enlaces e índice en documentos vivos (0 enlaces rotos, 0 archivos
+  sin indexar).

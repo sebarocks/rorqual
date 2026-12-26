@@ -7,7 +7,7 @@
 | Decisiones | D265–D287 (aceptadas; registradas en [`development-log.md`](development-log.md) como Etapas 33–42).                                                                                                                         |
 | Deuda      | P50–P57 (registradas con las decisiones).                                                                                                                                                                                   |
 | Documentos | [`plugin-first.md`](plugin-first.md), [`niveles-plugin-first.md`](niveles-plugin-first.md), [`nivel-3.md`](nivel-3.md), [`lanzador.md`](archive/lanzador.md), [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md). |
-| Evidencia  | La [comparativa de harnesses](../research/comparativa-harnesses.md), DSH (apéndice); OpenRouter y OpenAI (apéndice).                                                                                                        |
+| Evidencia  | La comparativa de harnesses (`research/comparativa-harnesses.md`, no versionada), DSH (apéndice); OpenRouter y OpenAI (apéndice).                                                                                           |
 
 Este documento reemplaza el proveedor único y hardcodeado por un **kernel de proveedores** con
 plugins por proveedor. El objetivo no es «soportar más APIs»: es que agregar un proveedor sea
@@ -126,7 +126,7 @@ adopta el sobre para Responses y para los pasos `thought` de Google (D302), y de
 fuera del alcance de Anthropic en v1.
 
 Para el detalle de cada protocolo y de sus costuras de adaptación, véase el apéndice y la
-[comparativa de harnesses](../research/comparativa-harnesses.md).
+comparativa de harnesses (`research/comparativa-harnesses.md`, no versionada).
 
 ## 5. Arquitectura
 
@@ -699,17 +699,15 @@ de alcance, que no bloquean M0:
 - Artefactos: [`extension-source.ts`](../rorqual/src/capabilities/extension-source.ts#L43-L67),
   [`profile-extension-host.ts`](../rorqual/src/capabilities/profile-extension-host.ts#L1-L20),
   [`profile-surface.ts`](../launcher/src/profile-surface.ts#L1-L31).
-- Comparativa: [`research/comparativa-harnesses.md`](../research/comparativa-harnesses.md).
+- Comparativa (no versionada): `research/comparativa-harnesses.md`.
 
-### DSH
+### DSH (corpus de estudio no versionado)
 
-- Servicio neutral y selección por llamada:
-  [`llm/README.md`](../research/deepseek-harness/packages/llm/llm/README.md).
+- Servicio neutral y selección por llamada: `research/deepseek-harness/packages/llm/llm/README.md`.
 - Default de despliegue y selección por sesión:
-  [`agent-default-model`](../research/deepseek-harness/packages/core/agent-default-model/README.md),
-  [`model-control.ts`](../research/deepseek-harness/packages/acp/acp/src/model-control.ts#L182).
-- Resolución de la llamada:
-  [`index.ts`](../research/deepseek-harness/packages/llm/llm/src/index.ts#L894).
+  `research/deepseek-harness/packages/core/agent-default-model/README.md`,
+  `research/deepseek-harness/packages/acp/acp/src/model-control.ts`.
+- Resolución de la llamada: `research/deepseek-harness/packages/llm/llm/src/index.ts`.
 
 ### Externo
 

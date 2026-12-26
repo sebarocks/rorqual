@@ -29,13 +29,16 @@ Este repositorio separa la documentación de usuario de la documentación de des
   con su `P` y su condición de cierre en `dev-docs/deuda.md`.
 - No muevas documentos entre `docs/` y `dev-docs/` sin justificarlo en el cambio.
 - Los cambios de documentación y método no son decisiones `D`: se anotan en el documento y en
-  `dev-docs/development-log.md`. El `CHANGELOG.md` registra cambios de sistema o código.
+  `dev-docs/development-log.md`. El `CHANGELOG.md` registra solo cambios de versión (al preparar una
+  release), no cambios individuales por commit.
 
 ## Antes de cerrar
 
-- `deno task verify` en 0, con el código de salida real.
+- Si el cambio toca código o configuración de paquetes, `deno task verify` en 0, con el código de
+  salida real (los cambios puramente documentales no requieren `check` ni `verify`; basta revisar
+  enlaces y claridad).
 - `dev-docs/decisiones.md`, `dev-docs/deuda.md` y `dev-docs/development-log.md` actualizados; el log
   no lleva estado.
-- `CHANGELOG.md` actualizado si el cambio toca sistema o código.
+- `CHANGELOG.md` actualizado solo al preparar una release (cambio de versión).
 - Documentación viva (`docs/`, `dev-docs/`) actualizada.
 - Deuda abierta o cerrada anotada en `dev-docs/deuda.md`.

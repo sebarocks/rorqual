@@ -575,7 +575,7 @@ se deja el puntero donde el texto anterior engañaría. **Estado: aplicado (D288
 | [`ui-generativa.md`](ui-generativa.md)                          | metadatos `Estado`/`Evidencia`; §11: A2UI sigue fuera del nivel 3, con puntero al prototipo                     |
 | [`nivel-3.md`](../nivel-3.md)                                   | **no** se reescriben N3-6 ni el registro de D204/D206/D220; una nota en N3-6 y en el cierre apunta al prototipo |
 | [`niveles-plugin-first.md`](../niveles-plugin-first.md)         | §7.3 y la pregunta 6: «no la compromete» → «el prototipo la explora aparte»                                     |
-| [`serve-plugin-first.md`](../serve-plugin-first.md)             | «idea distinta y no comprometida» → puntero al prototipo                                                        |
+| [`serve-plugin-first.md`](../archive/serve-plugin-first.md)     | «idea distinta y no comprometida» → puntero al prototipo                                                        |
 | [`mejoras/modo-tui.md`](../mejoras/modo-tui.md)                 | «visión del modo web; no…» → puntero al prototipo                                                               |
 | [`cliente-web-borrador.md`](../archive/cliente-web-borrador.md) | histórico: no se reescribe; su sección de ideas no comprometidas ya apunta a la nota                            |
 | [`development-log.md`](../development-log.md)                   | histórico: no se reescribe; se añade la decisión nueva que abre el prototipo                                    |

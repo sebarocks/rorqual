@@ -1,5 +1,9 @@
 # Red de las extensiones: ¿allowlist o aprobación?
 
+> **Histórico.** Implementado; la postura vigente vive en [`../confianza.md`](../confianza.md) y la
+> deuda pendiente de red en [`../deuda.md`](../deuda.md) (`P35`, `P39`). Se conserva como registro
+> de diseño.
+
 | Campo     | Valor                                                                                                                                                                                                             |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen    | La pregunta «¿qué hosts?» de la autoría: la respuesta propuesta es **todos**. D94, D116 y D145 explican por qué hoy hay una allowlist                                                                             |
