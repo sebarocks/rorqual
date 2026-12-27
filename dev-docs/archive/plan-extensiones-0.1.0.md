@@ -1,5 +1,10 @@
 # Plan pequeño: despliegue atómico e informe veraz (C + A-lite)
 
+> **Histórico.** Implementado (C1–C5 y A1–A4). La deuda residual se sigue en
+> [`../deuda.md`](../deuda.md) (`P58`, `P59`, `P60`) y los ejes B, D y §6 siguen en estudio en
+> [`../mejoras/extensiones-en-escala.md`](../mejoras/extensiones-en-escala.md). Se conserva como
+> registro de diseño.
+
 | Campo        | Valor                                                                                                                                       |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | [`extensiones-en-escala.md`](extensiones-en-escala.md) §2 (problema A) y §4 (problema C)                                                    |

@@ -1,13 +1,13 @@
 # SDK embebido — mejora propuesta
 
-| Campo        | Valor                                                                                                                                                                                                                  |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado       | **Propuesta no comprometida salvo SDK-1.** D314 cierra el empaquetado; SDK-2–SDK-7 siguen abiertas y las fases son un orden posible.                                                                                   |
-| Origen       | **P10.6**, la nota anterior de este documento y la decisión de dejar el cliente remoto fuera del primer release.                                                                                                       |
-| Ámbito       | SDK embebido: `createAgent`, el bundle `Platform`, la aprobación y el cierre. No incluye cliente remoto, protocolo HTTP ni UI.                                                                                         |
-| Decisiones   | **D314** (SDK-1: `createAgent` es el subpath `@rorqual/harness/agent`). Preguntas abiertas: **SDK-2–SDK-7**.                                                                                                           |
-| Documentos   | [`distribucion.md`](../distribucion.md), [`web-paquetes.md`](../web-paquetes.md), [`uso.md`](../../docs/uso.md), [`../platforms/README.md`](../../platforms/README.md), [`development-log.md`](../development-log.md). |
-| Verificación | No aplica: no hay código. Si se aprueba, la publicación se verifica con los invariantes de [`distribucion.md`](../distribucion.md) §6.                                                                                 |
+| Campo        | Valor                                                                                                                                                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado       | **Propuesta no comprometida salvo D314/D326.** `SDK-1` (D314), `SDK-3` (D326) y `SDK-6` (`@rorqual/harness-node`) ya están resueltas; `SDK-2`, `SDK-4`, `SDK-5` y `SDK-7` siguen abiertas y se coordinan con [`api-publica.md`](api-publica.md). |
+| Origen       | **P10.6**, la nota anterior de este documento y la decisión de dejar el cliente remoto fuera del primer release.                                                                                                                              |
+| Ámbito       | SDK embebido: `createAgent`, el bundle `Platform`, la aprobación y el cierre. No incluye cliente remoto, protocolo HTTP ni UI.                                                                                                                |
+| Decisiones   | **D314** (`SDK-1`: `createAgent` en `@rorqual/harness/agent`), **D326** (`SDK-3`: versionado en bloque). Preguntas abiertas: **SDK-2, SDK-4, SDK-5, SDK-7**.                                                                                  |
+| Documentos   | [`api-publica.md`](api-publica.md), [`distribucion.md`](../distribucion.md), [`web-paquetes.md`](../web-paquetes.md), [`uso.md`](../../docs/uso.md), [`../platforms/README.md`](../../platforms/README.md), [`development-log.md`](../development-log.md). |
+| Verificación | No aplica: no hay código. Si se aprueba, la publicación se verifica con los invariantes de [`distribucion.md`](../distribucion.md) §6.                                                                                                        |
 
 El primer release no lleva un cliente HTTP: el **SDK es embebido**. El consumidor corre el agente
 dentro de su proceso, con sus tools, su proveedor y su política. La API HTTP de `serve` se documenta
@@ -167,8 +167,9 @@ publicaciones**; con `@rorqual/webui` en el futuro, a **13 y 21**. El CLI base s
 
 ### Fase 0 — Decisiones
 
-SDK-1 ya está cerrada (D314: subpath). Quedan SDK-2, SDK-3 y SDK-6: qué composición trae, cómo se
-versiona y cómo se empaqueta Node+Bun.
+SDK-1 (D314: subpath), SDK-3 (D326: versionado en bloque) y SDK-6 (`@rorqual/harness-node` con
+`rorqual`/`rorqual-bun` y `./bun`) ya están resueltas. Quedan abiertas SDK-2, SDK-4, SDK-5 y SDK-7
+(coordinadas con [`api-publica.md`](api-publica.md)).
 
 ### Fase 1 — `Platform` y bundles
 
@@ -247,8 +248,9 @@ versiona y cómo se empaqueta Node+Bun.
   paridad es obligatoria.
 - **Duplicación con el CLI.** `harness-node` y `createAgent` comparten el harness, pero no la
   composición; si el CLI necesita el agente, que lo use en vez de duplicar.
-- **Paquetes web opcionales.** El CLI base se publica sin ellos; el modo aparece solo si se instala
-  el paquete. La copia de `/lib/*` es deuda hasta que exista `@rorqual/webui` (D312).
+- **Paquetes web en los arneses CLI (`D317`–`D318`).** Desde `0.2.0` los clientes web viajan
+  incluidos en los arneses CLI sobre `@rorqual/webui`, mientras `@rorqual/harness` sigue libre de UI
+  para el SDK embebido.
 
 ## 10. Preguntas abiertas
 
@@ -257,8 +259,7 @@ versiona y cómo se empaqueta Node+Bun.
 `createAgent` es el subpath `@rorqual/harness/agent`; no hay paquete `@rorqual/agent`. Se descartan
 el paquete propio (suma uno y dos publicaciones sin ahorrar instalación, porque depende del harness
 igual) y el subpath del lanzador (arrastra el CLI al SDK). El subpath se declara en `exports` cuando
-exista la fachada y solo importa `@rorqual/stroma` y `@rorqual/harness`. El mapa se queda en 10
-paquetes y 15 publicaciones (12 y 19 con web).
+exista la fachada y solo importa `@rorqual/stroma` y `@rorqual/harness`.
 
 ### SDK-2 — ¿Qué composición trae `createAgent`?
 
@@ -271,14 +272,10 @@ paquetes y 15 publicaciones (12 y 19 con web).
 **Qué decide.** El peso del SDK, si depende de los plugins y si el consumidor puede bajar al
 `Context` de Stroma.
 
-### SDK-3 — ¿Misma versión que la familia o versión propia?
+### SDK-3 — resuelta por D326
 
-- **Misma versión y tag.** Simple, compatible con el invariante 1 de `distribucion.md`.
-- **Versión propia.** El SDK evoluciona aparte; hay que declarar y probar compatibilidad con cada
-  harness.
-- **Versión de protocolo aparte.** Solo tiene sentido si se genera un cliente remoto; no para V1.
-
-**Qué decide.** La matriz de release.
+Todos los paquetes publicados de la familia comparten versión y se publican en bloque desde el mismo
+tag (`D326`, [`distribucion.md`](../distribucion.md)). No hay versión independiente para el SDK.
 
 ### SDK-4 — ¿Cómo se resuelven las aprobaciones?
 
@@ -296,14 +293,10 @@ paquetes y 15 publicaciones (12 y 19 con web).
 
 **Qué decide.** El coste y la garantía de que el documento no miente.
 
-### SDK-6 — ¿Cómo se empaqueta Node+Bun en `harness-node`?
+### SDK-6 — resuelta (implementada en `@rorqual/harness-node`)
 
-- **Dos bins.** `rorqual` para Node y `rorqual-bun` para Bun; el usuario elige.
-- **Un bin que detecta.** `globalThis.Bun` decide; un solo comando.
-- **Dos subpaths.** `@rorqual/harness-node/bun` para el arnés de Bun; el bin principal sigue en
-  Node.
-
-**Qué decide.** La experiencia del CLI y si el usuario tiene que recordar el runtime.
+`@rorqual/harness-node` publica ambos bins (`rorqual` para Node y `rorqual-bun` para Bun) y expone
+el arnés de Bun en el subpath `@rorqual/harness-node/bun` (`D314`, [`distribucion.md`](../distribucion.md)).
 
 ### SDK-7 — ¿El bundle `Platform` es un objeto o una función?
 
@@ -323,8 +316,10 @@ El SDK embebido es el consumidor que justifica que `platform-*` sea público:
 - Si el SDK no se aprueba, `platform-*` no tiene consumidor público y puede plegarse en los arneses.
   La separación de código se mantiene; la superficie pública se reduce.
 
-Los paquetes web son otra cosa: no son SDK ni puertos; son paquetes opcionales de modo y assets que
-los arneses descubren (D312). Se diseñan en [`web-paquetes.md`](../web-paquetes.md).
+Los paquetes web son otra cosa: no son SDK ni puertos; son paquetes de assets estáticos incluidos en
+los arneses CLI sobre `@rorqual/webui` (`D317`–`D318`, [`web-paquetes.md`](../web-paquetes.md)). La
+propuesta de superficie pública y orden de implementación se coordina con
+[`api-publica.md`](api-publica.md).
 
 ## 12. Fuera de alcance
 

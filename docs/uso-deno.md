@@ -26,7 +26,7 @@ directorio no está en el `PATH`:
 export PATH="$HOME/.deno/bin:$PATH"
 rorqual --version
 rorqual repl
-rorqual web-basic
+rorqual web-a2ui
 ```
 
 La instalación global es la más directa para una herramienta de sistema: sirve en cualquier
@@ -84,8 +84,8 @@ paquetes adicionales ni configurar un import map aparte.
 
 ```bash
 rorqual --list-modes
-rorqual web-basic
 rorqual web-a2ui
+rorqual web-basic
 ```
 
 ## Desinstalación

@@ -17,7 +17,7 @@ Para usar Rorqual en todo el sistema, sin depender de un proyecto:
 bun add -g @rorqual/harness-node
 rorqual-bun --version
 rorqual-bun repl
-rorqual-bun web-basic
+rorqual-bun web-a2ui
 ```
 
 `bun add -g` deja los bins `rorqual` y `rorqual-bun` en `$BUN_INSTALL/bin`, `~/.bun/bin` por
@@ -66,8 +66,8 @@ instalación global o local, sin instalar paquetes aparte.
 
 ```bash
 rorqual-bun --list-modes
-rorqual-bun web-basic
 rorqual-bun web-a2ui
+rorqual-bun web-basic
 ```
 
 ## Desinstalación

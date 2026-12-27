@@ -11,7 +11,7 @@ lo que un usuario instala desde JSR y npm.
 ## Versión de referencia
 
 La versión de la familia se lee de `tools/packages.ts` (`FAMILY_VERSION`). Los ejemplos usan
-`0.2.2`; cámbiala por la versión publicada.
+`0.3.0`; cámbiala por la versión publicada.
 
 ## Preparación
 
@@ -24,7 +24,7 @@ export RORQUAL_HOME=/tmp/rorqual-user-smoke/home
 
 ```bash
 mkdir deno && cd deno
-deno add jsr:@rorqual/harness@0.2.2 jsr:@rorqual/harness-deno@0.2.2
+deno add jsr:@rorqual/harness@0.3.0 jsr:@rorqual/harness-deno@0.3.0
 ```
 
 El CLI se instala desde el subpath `./bin`:
@@ -32,7 +32,7 @@ El CLI se instala desde el subpath `./bin`:
 ```bash
 deno install -g -n rorqual-smoke \
   --allow-env --allow-net --allow-read --allow-write --allow-run \
-  jsr:@rorqual/harness-deno@0.2.2/bin
+  jsr:@rorqual/harness-deno@0.3.0/bin
 
 rorqual-smoke --version
 rorqual-smoke --list-modes
@@ -57,7 +57,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18889/  # 200
 ```bash
 mkdir node && cd node
 npm init -y
-npm install @rorqual/harness-node@0.2.2
+npm install @rorqual/harness-node@0.3.0
 npx rorqual --version
 npx rorqual --list-modes
 ```
@@ -70,7 +70,7 @@ paquete publica los bins `rorqual` y `rorqual-bun`.
 ```bash
 mkdir bun && cd bun
 bun init -y
-bun add @rorqual/harness-node@0.2.2
+bun add @rorqual/harness-node@0.3.0
 bunx rorqual --version
 bunx rorqual-bun --version
 bunx rorqual --list-modes

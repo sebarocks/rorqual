@@ -21,7 +21,7 @@ El mapa vigente (`tools/packages.ts`) es:
 | Paquete                  | JSR | npm | Depende de / notas                                                                                                                                                                                                                                                                 |
 | ------------------------ | --- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@rorqual/stroma`        | sí  | sí  | —                                                                                                                                                                                                                                                                                  |
-| `@rorqual/harness`       | sí  | sí  | `@rorqual/stroma`; exporta `.`; `./agent` se declara cuando exista la fachada (D314, SDK-2–SDK-7)                                                                                                                                                                                  |
+| `@rorqual/harness`       | sí  | sí  | `@rorqual/stroma`; exporta `.`; `./agent` se declara cuando exista la fachada (D314, SDK-2, SDK-4, SDK-5 y SDK-7)                                                                                                                                                                                  |
 | `@rorqual/launcher`      | sí  | sí  | `@rorqual/harness`                                                                                                                                                                                                                                                                 |
 | `@rorqual/sandbox`       | sí  | sí  | `@rorqual/harness` (tipos)                                                                                                                                                                                                                                                         |
 | `@rorqual/providers`     | sí  | sí  | `@rorqual/harness`; subpaths `./openai`, `./openrouter`, `./anthropic` y `./google`                                                                                                                                                                                                |
@@ -58,7 +58,7 @@ programáticos (D318, D320). La arquitectura vigente de los clientes está en
 **SDK-1 está cerrada (D314):** `createAgent` es el subpath `@rorqual/harness/agent` y no hay paquete
 `@rorqual/agent`; el mapa vigente no cambia por ello. El subpath se declara en `exports` cuando
 exista la fachada, y solo importa `@rorqual/stroma` y `@rorqual/harness`. Su composición y sus
-aprobaciones siguen en SDK-2–SDK-7.
+aprobaciones siguen en SDK-2, SDK-4, SDK-5 y SDK-7.
 
 Los paquetes compartidos van a ambos registros. Cada plataforma y cada arnés van a su registro
 natural: el arnés de Node importa `node:*` y el de Deno `Deno.*`, así que cruzar registros agregaría
@@ -242,7 +242,7 @@ versión); después se configura trusted publishing para el release desde CI.
 - **P11.6**: la suite completa bajo Bun sigue bloqueada por `@std/assert`; la distribución no la
   arregla.
 - El SDK embebido y sus preguntas: [`sdk.md`](mejoras/sdk.md). **SDK-1 resuelta (D314):**
-  `createAgent` es el subpath `@rorqual/harness/agent`; SDK-2–SDK-7 siguen abiertas y la fachada no
+  `createAgent` es el subpath `@rorqual/harness/agent`; SDK-2, SDK-4, SDK-5 y SDK-7 siguen abiertas y la fachada no
   existe todavía.
 - El reparto de los clientes web y sus assets: [`web-paquetes.md`](web-paquetes.md).
 - El `openapi.json` de `serve` y la generación de un cliente futuro.

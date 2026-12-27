@@ -3757,3 +3757,26 @@ sistema ni código.
   §3.4, §6.3, §13.3, Apéndices A y C). Sin nueva `D` ni cambios de código.
 - **Validación.** Chequeo de enlaces e índice en documentos vivos (0 enlaces rotos, 0 archivos
   sin indexar).
+
+## Higiene documental (2.ª pasada) y retiro de «camino dorado» en docs de usuario
+
+- **Lenguaje de usuario sin jerga interna.** Se retiran todas las menciones a «camino dorado» y
+  «dogfooding» de `README.md` (el concepto permanece solo en `dev-docs/`), y se alinean los
+  ejemplos de arranque de `docs/uso-deno.md`, `docs/uso-node.md` y `docs/uso-bun.md` priorizando
+  `web-a2ui` frente a `web-basic` en coherencia con `README.md` y `docs/uso.md`.
+- **Archivo de notas ya implementadas.** Se mueven a `dev-docs/archive/` (con banner histórico, sin
+  reescribir su contenido) `mejoras/plan-extensiones-0.1.0.md` (C1–C5 y A1–A4 implementados; deuda
+  residual en `P58`, `P59` y `P60`) y `mejoras/web-search.md` (adoptada e implementada en
+  `D327`–`D329`; seguimiento en `P63` y `WS5` diferida), actualizando el índice y enlaces entrantes
+  en `dev-docs/README.md`, `dev-docs/deuda.md`, `dev-docs/decisiones.md`,
+  `dev-docs/mejoras/extensiones-en-escala.md`, `dev-docs/mejoras/web-como-extensiones.md`,
+  `dev-docs/mejoras/perfil-chat.md` (que además actualiza `web_search` como ya existente) y
+  `dev-docs/mejoras/eval-agente.md`.
+- **Alineación de `sdk.md` e `instalacion-limpia.md`.** En `dev-docs/mejoras/sdk.md` se marcan como
+  resueltas `SDK-3` (`D326`) y `SDK-6` (`@rorqual/harness-node`), se retiran referencias obsoletas a
+  addons web `D312`, se coordina con `api-publica.md` y se alinean las referencias de preguntas
+  abiertas (`SDK-2`, `SDK-4`, `SDK-5`, `SDK-7`) en `dev-docs/README.md`, `dev-docs/distribucion.md`
+  y `dev-docs/mejoras/api-publica.md`. En `dev-docs/instalacion-limpia.md` se actualiza la versión
+  de referencia de `0.2.2` a `0.3.0`. Sin cambios de código, `D` ni `CHANGELOG.md`.
+- **Validación.** Chequeo de enlaces e índice en documentos vivos (0 enlaces rotos, 0 archivos sin
+  indexar) y búsqueda global de «camino dorado»/«dogfooding» fuera de `dev-docs/` (0 coincidencias).

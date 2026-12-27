@@ -11,16 +11,16 @@ Versión 0.3.0, publicada en JSR y npm.
 La librería `@rorqual/harness` es la superficie principal. Sobre ella se ofrecen estas formas de
 uso:
 
-| Superficie                   | Para qué                                                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| SDK `@rorqual/harness`       | Embeber el harness en una aplicación propia sin UI.                                                            |
-| `web-a2ui`                   | Camino dorado de uso y dogfooding: cliente web con superficies A2UI y la tool `render_ui`. Incluido en el CLI. |
-| `web-basic`                  | Alternativa minimalista: cliente web sin A2UI. Incluido en el CLI.                                             |
-| `acp`                        | Integración con editores que hablan ACP.                                                                       |
-| CLI (`repl`, `ask`, `serve`) | Automatización y uso desde terminal.                                                                           |
-| `@rorqual/webui` y kit A2UI  | Base y diferenciador para construir una interfaz propia.                                                       |
+| Superficie                   | Para qué                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| SDK `@rorqual/harness`       | Embeber el harness en una aplicación propia sin UI.                                   |
+| `web-a2ui`                   | Cliente web principal con superficies A2UI y la tool `render_ui`. Incluido en el CLI. |
+| `web-basic`                  | Alternativa minimalista: cliente web sin A2UI. Incluido en el CLI.                    |
+| `acp`                        | Integración con editores que hablan ACP.                                              |
+| CLI (`repl`, `ask`, `serve`) | Automatización y uso desde terminal.                                                  |
+| `@rorqual/webui` y kit A2UI  | Base y diferenciador para construir una interfaz propia.                              |
 
-El camino dorado funciona al mismo nivel en Deno, Node y Bun; no hay un runtime preferente.
+`web-a2ui` funciona al mismo nivel en Deno, Node y Bun; no hay un runtime preferente.
 
 ## Instalación
 
@@ -71,7 +71,7 @@ superior son opcionales para ejecutar el producto en esos runtimes.
 git clone https://github.com/sebarocks/rorqual.git
 cd rorqual
 
-deno task rorqual web-a2ui     # camino dorado de uso
+deno task rorqual web-a2ui     # cliente web principal con superficies A2UI
 ```
 
 `web-a2ui` arranca sin proveedor y ofrece onboarding desde la web. `web-basic` es la alternativa
@@ -134,7 +134,7 @@ Transcripción:
 | `repl`      | CLI interactiva con historial, aprobaciones y comandos.                                     |
 | `ask`       | Una pregunta; no crea sesión ni usa tools.                                                  |
 | `serve`     | API HTTP+SSE con bearer token.                                                              |
-| `web-a2ui`  | Camino dorado: cliente web con superficies A2UI y la tool `render_ui`. Incluido en el CLI.  |
+| `web-a2ui`  | Cliente web principal con superficies A2UI y la tool `render_ui`. Incluido en el CLI.       |
 | `web-basic` | Alternativa minimalista: API y cliente web sin A2UI en el mismo origen. Incluido en el CLI. |
 | `acp`       | Agente para editores que hablan ACP.                                                        |
 | `profile`   | Instala, retira o recolecta artefactos de un perfil.                                        |

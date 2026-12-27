@@ -51,7 +51,7 @@ del modelo con instrucciones del repositorio donde se ejecutó el comando.
 | `meter` y `compaction`                           | Sí            | Mismo presupuesto de contexto y compactación de sesiones largas.                                                                           |
 | `approval`                                       | Sí            | Política de autorización para la red (y para cualquier servidor MCP si el despliegue lo habilita).                                         |
 | `web` (`http_fetch`)                             | Sí            | Solo lectura por defecto (`methods: ["GET", "HEAD"]`), acotada por tiempo, bytes y redirects.                                              |
-| `web_search`                                     | Cuando exista | Propuesta aparte en [`web-search.md`](web-search.md); complemento natural de `http_fetch`.                                                 |
+| `web_search`                                     | Sí            | Ya implementada (`D327`–`D329`, ver [`archive/web-search.md`](../archive/web-search.md)); complemento natural de `http_fetch`.             |
 | `mcp`                                            | Opcional      | Solo si el despliegue/sesión lo configura explícitamente.                                                                                  |
 | `fs` (`read_file`, `write_file`, `apply_patch`…) | **No**        | Sin acceso al disco ni al repositorio.                                                                                                     |
 | `shell` (`run_command`)                          | **No**        | Sin ejecución de procesos ni contención de workspace.                                                                                      |
@@ -163,26 +163,25 @@ omitido para acompañar al modo elegido en CLI (`rorqual web-basic --profile cha
 - Directorio temporal (`scratch`) con `fs` escribible o ejecución de código/PTC.
 - Memoria persistente multi-sesión al estilo `UniiChat` (vive aparte en
   [`contexto.md`](contexto.md)).
-- Implementación de `web_search` (vive en [`web-search.md`](web-search.md)).
+- Cambios en `web_search` o en la limpieza HTML de `http_fetch` (ya implementada en `D327`–`D329`,
+  ver [`archive/web-search.md`](../archive/web-search.md)).
 - Adjuntos de archivos/imágenes en el composer web.
 
 ## 7. Coste y riesgos
 
 - **Coste.** Pequeño: casi todas las piezas ya existen (`environmentContextComponent` ya acepta
-  `workspace: false` y `mode: false`; `webProvider` y `approvalComponent` ya son componibles). El
-  mayor punto de diseño es **CH1** (sesiones sin workspace en la sidebar).
+  `workspace: false` y `mode: false`; `webProvider`, `webSearchProvider` y `approvalComponent` ya
+  son componibles). El mayor punto de diseño es **CH1** (sesiones sin workspace en la sidebar).
 - **Riesgos.**
   - Que `web.fetch: "allow"` permita leer servicios locales en `127.0.0.1`/LAN si el usuario corre
     Rorqual en una red interna (SSRF por inyección de prompt).
   - Que la proliferación de perfiles sembrados confunda si no se mantiene clara la matriz `minimal`
     / `chat` / `dev` / `a2ui` / `creator`.
-  - Que sin `web_search`, el perfil `chat` con solo `http_fetch` se perciba limitado para preguntas
-    abiertas de actualidad.
 
 ## 8. Relación
 
-- [`web-search.md`](web-search.md) — propuesta hermana para dotar de búsqueda web a todos los
-  perfiles.
+- [`archive/web-search.md`](../archive/web-search.md) — diseño histórico de `web_search`,
+  implementado en `D327`–`D329`.
 - [`red-extensiones.md`](../archive/red-extensiones.md) — política de red de `web`, allowlist
   opcional y aprobación por llamada.
 - [`contexto.md`](contexto.md) — compactación, memoria y recuperación de contexto.

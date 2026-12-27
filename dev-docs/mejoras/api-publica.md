@@ -15,7 +15,7 @@ documentada**. `@rorqual/harness` reexporta una superficie amplia y el consumido
 parte es estable, cuál es interna y cómo se usa para embeber un agente.
 
 La brecha es concreta: D314 decidió que `createAgent` viviera en `@rorqual/harness/agent`, pero ese
-subpath y la fachada no existen todavía en el código; SDK-2–SDK-7 siguen abiertas en
+subpath y la fachada no existen todavía en el código; SDK-2, SDK-4, SDK-5 y SDK-7 siguen abiertas en
 [`sdk.md`](sdk.md).
 
 Esta nota propone el orden para cerrar esa brecha sin convertir la API pública en una copia de todo
@@ -46,7 +46,7 @@ que conocerlo para crear y ejecutar un agente, no debería aparecer como superfi
    `@rorqual/harness/agent`, con las dependencias que el consumidor necesita para aportar su `Llm`,
    sus tools, su `Platform` y su política.
 2. **Fachada `createAgent`.** Implementar el subpath `@rorqual/harness/agent` decidido en D314 y
-   resolver con ella las preguntas SDK-2–SDK-7. Es el primer caso real de consumidor de la API
+   resolver con ella las preguntas SDK-2, SDK-4, SDK-5 y SDK-7. Es el primer caso real de consumidor de la API
    pública: si no se puede usar la fachada, el mapa todavía no está cerrado.
 3. **Dividir `contracts.ts` por dominio** —agente, LLM, tools, sesiones, aprobación, contención,
    eventos, plataforma y capacidades—, manteniendo temporalmente un `contracts.ts` que reexporta
@@ -75,7 +75,7 @@ decidir qué parte del archivo es realmente pública.
 `./agent`, o hay más subpaths que un consumidor debe importar? El mapa debe distinguir lo que se
 documenta como SDK de lo que solo comparten los paquetes del repositorio.
 
-### API2 — ¿La fachada `createAgent` absorbe las preguntas SDK-2–SDK-7?
+### API2 — ¿La fachada `createAgent` absorbe las preguntas SDK-2, SDK-4, SDK-5 y SDK-7?
 
 ¿La implementación de `createAgent` se hace resolviendo esas preguntas en el mismo trabajo, o la
 fachada sale con un alcance mínimo y las preguntas siguen en [`sdk.md`](sdk.md)? Conviene que el
@@ -138,7 +138,7 @@ cambia la superficie pública, no cuando se mueve un tipo interno.
 
 ## 7. Relación
 
-- [`sdk.md`](sdk.md) — D314 y las preguntas SDK-2–SDK-7 sobre la fachada `createAgent`.
+- [`sdk.md`](sdk.md) — D314 y las preguntas SDK-2, SDK-4, SDK-5 y SDK-7 sobre la fachada `createAgent`.
 - [`../decisiones.md`](../decisiones.md) — D325 (SDK-first y camino dorado) y D326 (núcleo estable y
   versionado en bloque).
 - [`../metodologia.md`](../metodologia.md) — compatibilidad, deprecación y superficies públicas.

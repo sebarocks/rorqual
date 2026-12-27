@@ -1,5 +1,10 @@
 # Búsqueda web (`web_search`) transversal a los perfiles
 
+> **Histórico.** Adoptada e implementada (`D327`, `D328`, `D329`). La guía de usuario vive en
+> [`../../docs/capacidades.md`](../../docs/capacidades.md#búsqueda-web), la validación en vivo en
+> [`../deuda.md`](../deuda.md) (`P63`) y `WS5` (limpieza HTML en `http_fetch`) quedó diferida. Se
+> conserva como registro de diseño.
+
 | Campo        | Valor                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado       | **Adoptada (`D327`, `D328`, `D329`).** Nivel 1 (Brave, Tavily y SearXNG), nivel 2 (`openrouter-chat`, `google-interactions`, `openai-responses` y `anthropic-messages`) y administración web (`<config>/web-search.json`, `/web-search*` y pestaña Buscador en `web-a2ui`) implementados; validación en vivo con claves reales seguida en **P63**; **WS5** diferida a otro cambio. |

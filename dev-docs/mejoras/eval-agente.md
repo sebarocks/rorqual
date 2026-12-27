@@ -213,5 +213,6 @@ infraestructura con P49 o se mantiene separado?
 - [`../deuda.md`](../deuda.md) — P49 (eval de autoría) y P55 (coste por sesión).
 - [`../metodologia.md`](../metodologia.md) — los smokes y evaluaciones no entran en `verify`.
 - [`sdk.md`](sdk.md) — `createAgent` como posible superficie de ejecución.
-- [`perfil-chat.md`](perfil-chat.md) y [`web-search.md`](web-search.md) — otras propuestas
-  pendientes con las que convive esta nota.
+- [`perfil-chat.md`](perfil-chat.md) — otra propuesta pendiente con la que convive esta nota (la
+  búsqueda web ya se implementó en `D327`–`D329`, ver
+  [`archive/web-search.md`](../archive/web-search.md)).

@@ -16,7 +16,7 @@ Para usar Rorqual en todo el sistema, sin depender de un proyecto:
 npm install -g @rorqual/harness-node
 rorqual --version
 rorqual repl
-rorqual web-basic
+rorqual web-a2ui
 ```
 
 `npm` deja los bins `rorqual` y `rorqual-bun` en el prefijo global (`npm prefix -g`), en su
@@ -63,8 +63,8 @@ instalación global o local, sin instalar paquetes aparte.
 
 ```bash
 rorqual --list-modes
-rorqual web-basic
 rorqual web-a2ui
+rorqual web-basic
 ```
 
 ## Desinstalación

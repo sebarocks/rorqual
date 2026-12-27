@@ -3190,7 +3190,7 @@ proveedor de nivel 2 vía `Llm.capabilities.webSearch`/`LlmRequest.webSearch`, y
 `web.search: "allow"` en las composiciones con capacidades.** (cerrada)
 
 **Contexto.** Rorqual contaba únicamente con `http_fetch` (`web.ts`), que exige conocer la URL de
-antemano. La propuesta [`mejoras/web-search.md`](mejoras/web-search.md) planteó cinco preguntas
+antemano. La propuesta [`archive/web-search.md`](archive/web-search.md) planteó cinco preguntas
 abiertas (**WS1–WS5**) para dotar de búsqueda web transversal a los perfiles operativos sin acoplar
 el núcleo a APIs de host ni a un buscador comercial único.
 

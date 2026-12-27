@@ -6,7 +6,7 @@
 | Origen       | [`instalacion-global.md`](../archive/instalacion-global.md) (los addons fallan distinto en cada runtime) y [`extensiones-en-escala.md`](extensiones-en-escala.md) (problemas A–D y §6, camino a paquetes).                                                                                       |
 | Ámbito       | Salida de `0.2.0` (`D317`–`D319`), identidad por cierre, paquetes, contrato de runtime, autoridad declarada, bucle de autoría, assets, instalación global y XDG.                                                                                                                                 |
 | Decisiones   | **Aceptadas para `0.2.0`:** `D317` (retira addons D312; web incluido en CLI), `D318` (`@rorqual/webui`), `D319` (XDG, formaliza E8). **Propuestas (ameritan `MINOR`):** E1–E7, E9 (revisan D210, D223 y **P19**).                                                                                |
-| Documentos   | [`modelo-extensiones.md`](../modelo-extensiones.md), [`extensiones-en-escala.md`](extensiones-en-escala.md), [`plan-extensiones-0.1.0.md`](plan-extensiones-0.1.0.md), [`web-paquetes.md`](../web-paquetes.md), [`distribucion.md`](../distribucion.md), [`../decisiones.md`](../decisiones.md). |
+| Documentos   | [`modelo-extensiones.md`](../modelo-extensiones.md), [`extensiones-en-escala.md`](extensiones-en-escala.md), [`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md), [`web-paquetes.md`](../web-paquetes.md), [`distribucion.md`](../distribucion.md), [`../decisiones.md`](../decisiones.md). |
 | Verificación | Plan y decisiones: no toca código. La evidencia de 0.1.1 está en §10; las puertas se escriben al abrir cada corte.                                                                                                                                                                               |
 
 > **Revisión 3 (2026-12-09): plan en tres entregas (`0.2.0` → `MINOR` de P19 → `MINOR` posterior de
@@ -105,7 +105,7 @@ archivo. R6 y R8 chocan con la tarjeta y el bucle de autoría que describe
 | --- | --------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | A   | La autoridad declarada no es un límite; el informe puede mentir | A-lite implementado; `ctx.get` abierto                                      | `consumes` como límite, cierre de `ctx.get` y contrato de runtime acotado (`MINOR` P19). |
 | B   | La composición es de un solo montaje y un solo modo             | Fuera de este alcance                                                       | Un modo por arranque alcanza; el multi-montaje queda para después.                       |
-| C   | Un despliegue irresoluble puede dejar el perfil sin arranque    | **Implementado** ([`plan-extensiones-0.1.0.md`](plan-extensiones-0.1.0.md)) | Resuelto (C1–C5); solo queda la carrera entre procesos (**P58**).                        |
+| C   | Un despliegue irresoluble puede dejar el perfil sin arranque    | **Implementado** ([`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md)) | Resuelto (C1–C5); solo queda la carrera entre procesos (**P58**).                        |
 | D   | El bucle de autoría no escala                                   | Abierto                                                                     | Construir desde el workspace, `try`, install por identificador (`MINOR` P19).            |
 | §6  | El camino a paquetes: cierre, lockfile, identidad               | Abierto (**P19**)                                                           | Adoptarlo como motor de extensiones en un `MINOR` y migrar web en un `MINOR` posterior.  |
 
@@ -424,7 +424,7 @@ Secuencia acordada por release y corte (≤ 5 decisiones por corte):
 6. **Multi-montaje (B).** Un modo web no lo necesita (y el backend A2UI vive en `launcher/`), pero
    una integración con daemon y tools sí. Queda fuera de esta hoja de ruta.
 7. **Atomicidad (C).** **Resuelta en `0.1.0`** por
-   [`plan-extensiones-0.1.0.md`](plan-extensiones-0.1.0.md) (C1–C5: el plan irresoluble se rechaza
+   [`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md) (C1–C5: el plan irresoluble se rechaza
    antes de escribir). Solo queda la carrera entre procesos (**P58**).
 8. **Compatibilidad.** Los addons de `0.1.x` se retiran directamente en `0.2.0` (`D317`); para el
    `MINOR` de P19 queda decidir el aviso sobre extensiones existentes que lean claves no declaradas
