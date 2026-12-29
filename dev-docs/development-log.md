@@ -3780,3 +3780,28 @@ sistema ni código.
   de referencia de `0.2.2` a `0.3.0`. Sin cambios de código, `D` ni `CHANGELOG.md`.
 - **Validación.** Chequeo de enlaces e índice en documentos vivos (0 enlaces rotos, 0 archivos sin
   indexar) y búsqueda global de «camino dorado»/«dogfooding» fuera de `dev-docs/` (0 coincidencias).
+
+## Corrección del cálculo y corte de compactación (D331)
+
+Decisiones: D331.
+
+- **Corte incremental y sin no-op (`rorqual/src/compaction.ts`).** `selectCompactionCut` acota ahora
+  el camino desde `firstKeptEntryId` de la última compactación (en lugar de recorrer el historial
+  completo desde la entrada 0), evita repetir cortes sobre el mismo punto y permite cortar en una
+  frontera segura `assistant` cuando el presupuesto cae dentro de un turno único largo o un turno
+  final desbordado con llamadas a tools, sin dejar nunca resultados `tool` huérfanos. En
+  `rorqual/src/capabilities/compaction.ts`, `keepRecentTokens` efectivo se acota a la mitad del
+  umbral cuando hay ventana declarada.
+- **Presupuesto del sumarizador (`rorqual/src/compaction.ts`, `rorqual/src/capabilities/compaction.ts`,
+  `rorqual/mod.ts`).** `serializeConversation` trunca argumentos `call.input`
+  (`MAX_TOOL_CALL_INPUT_CHARS = 2000`) y mensajes `user`/`assistant` (`MAX_MESSAGE_CHARS = 16_000`);
+  `renderSummaryRequest` añade `maxChars` opcional (conservando cabecera y cola) y
+  `defaultSummarizer` calcula un presupuesto conservador según la ventana del modelo (o
+  `DEFAULT_MAX_SUMMARY_CHARS = 200_000` si no se conoce).
+- **Descarte de `usage` pre-compactación (`rorqual/src/sessions.ts`).** `contextOf` omite `usage` en
+  los mensajes conservados anteriores a la última entrada `compaction` para que `measureContext`,
+  `tokenMeter` y `SessionView.usage.contextTokens` reflejen el tamaño compactado real sin alterar
+  los totales del historial (`messagesOf` / `usageTotals`).
+- **Validación.** 7 pruebas de regresión nuevas en `rorqual/tests/compaction.test.ts` (verificadas
+  primero en rojo), `deno fmt --check`, `deno lint` y `deno task verify` en 0 (Deno, Node y Bun).
+  Sin cambios en `deuda.md` (`P12` sigue abierta).

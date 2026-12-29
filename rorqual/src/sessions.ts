@@ -2008,7 +2008,15 @@ function contextOf(entries: readonly ChainedEntry[]): Message[] {
     if (entry === undefined || entry.record.type !== "message") continue
     const message = entry.record.message
     if (message.role === "system") continue
-    conversation.push(message)
+    // Los mensajes conservados anteriores a la compactación llevan el `usage` del contexto previo
+    // (sin compactar): se omite en la proyección del contexto para que el medidor no se ancle a un
+    // tamaño obsoleto; el historial completo (`messagesOf`) conserva el `usage` original.
+    if (boundary !== -1 && index < boundary && message.usage !== undefined) {
+      const { usage: _stale, ...withoutUsage } = message
+      conversation.push(withoutUsage)
+    } else {
+      conversation.push(message)
+    }
   }
   const latest = new Map<string, number>()
   for (const [index, message] of conversation.entries()) {

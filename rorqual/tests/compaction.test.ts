@@ -449,3 +449,344 @@ Deno.test("POST /sessions/:id/compact responde el desenlace y rechaza una sesió
     await ctx.fiber.dispose()
   }
 })
+
+Deno.test("selectCompactionCut solo resume lo posterior a la última compactación y evita cortes no-op", () => {
+  const compactedPath: SessionEntryInfo[] = [
+    entry("e1", null, { role: "user", content: "uno" }),
+    entry("e2", "e1", { role: "assistant", content: "respuesta uno" }),
+    entry("e3", "e2", { role: "user", content: "dos" }),
+    entry("e4", "e3", { role: "assistant", content: "respuesta dos" }),
+    {
+      id: "e5",
+      parentId: "e4",
+      compaction: { summary: "resumen uno", firstKeptEntryId: "e3", tokensBefore: 10 },
+    },
+    entry("e6", "e5", { role: "user", content: "tres" }),
+    entry("e7", "e6", { role: "assistant", content: "respuesta tres" }),
+  ]
+  const cut = selectCompactionCut(compactedPath, 1)
+  assert(cut !== undefined)
+  assertEquals(cut.firstKeptEntryId, "e6")
+  // No debe volver a incluir e1 ni e2, que ya fueron resumidos en e5.
+  assertEquals(cut.messagesToSummarize.map((message) => message.content), ["dos", "respuesta dos"])
+
+  // Sin nuevos turnos tras la compactación, no hay corte útil que avance.
+  const noNewTurns = compactedPath.slice(0, 5)
+  assertEquals(selectCompactionCut(noNewTurns, 1), undefined)
+})
+
+Deno.test("el corte puede partir un turno largo con tool calls en una frontera assistant sin huérfanos", () => {
+  const longSingleTurn: SessionEntryInfo[] = [
+    entry("e1", null, { role: "user", content: "analiza todo el proyecto" }),
+    entry("e2", "e1", {
+      role: "assistant",
+      content: "",
+      toolCalls: [{ id: "c1", name: "read_file", input: { path: "a.ts" } }],
+    }),
+    entry("e3", "e2", {
+      role: "tool",
+      name: "read_file",
+      toolCallId: "c1",
+      content: "a".repeat(200),
+    }),
+    entry("e4", "e3", {
+      role: "assistant",
+      content: "",
+      toolCalls: [
+        { id: "c2", name: "read_file", input: { path: "b.ts" } },
+        { id: "c3", name: "read_file", input: { path: "c.ts" } },
+      ],
+    }),
+    entry("e5", "e4", {
+      role: "tool",
+      name: "read_file",
+      toolCallId: "c2",
+      content: "b".repeat(200),
+    }),
+    entry("e6", "e5", {
+      role: "tool",
+      name: "read_file",
+      toolCallId: "c3",
+      content: "c".repeat(200),
+    }),
+  ]
+  // El presupuesto de 60 tokens cae en e6 (tool); debe retroceder a e4 (assistant) para mantener
+  // juntos c2 y c3 con su llamada y resumir e1..e3.
+  const cut = selectCompactionCut(longSingleTurn, 60)
+  assert(cut !== undefined)
+  assertEquals(cut.firstKeptEntryId, "e4")
+  assertEquals(cut.messagesToSummarize.map((message) => message.role), [
+    "user",
+    "assistant",
+    "tool",
+  ])
+
+  // También si hay un turno previo corto y un turno final muy largo, corta dentro del turno final.
+  const oversizedFinalTurn: SessionEntryInfo[] = [
+    entry("p1", null, { role: "user", content: "hola" }),
+    entry("p2", "p1", { role: "assistant", content: "ok" }),
+    { ...longSingleTurn[0], parentId: "p2" },
+    ...longSingleTurn.slice(1),
+  ]
+  const finalCut = selectCompactionCut(oversizedFinalTurn, 60)
+  assert(finalCut !== undefined)
+  assertEquals(finalCut.firstKeptEntryId, "e4")
+
+  // Una segunda compactación sobre el mismo turno largo (empezando en un corte `assistant` previo)
+  // avanza al siguiente `assistant` y solo resume lo posterior al corte anterior.
+  const continuedAfterAssistantCut: SessionEntryInfo[] = [
+    ...longSingleTurn,
+    {
+      id: "c-mid",
+      parentId: "e6",
+      compaction: { summary: "mitad", firstKeptEntryId: "e4", tokensBefore: 200 },
+    },
+    entry("e7", "c-mid", {
+      role: "assistant",
+      content: "",
+      toolCalls: [{ id: "c4", name: "read_file", input: { path: "d.ts" } }],
+    }),
+    entry("e8", "e7", {
+      role: "tool",
+      name: "read_file",
+      toolCallId: "c4",
+      content: "d".repeat(200),
+    }),
+  ]
+  const secondCut = selectCompactionCut(continuedAfterAssistantCut, 60)
+  assert(secondCut !== undefined)
+  assertEquals(secondCut.firstKeptEntryId, "e7")
+  assertEquals(secondCut.messagesToSummarize.map((message) => message.role), [
+    "assistant",
+    "tool",
+    "tool",
+  ])
+})
+
+Deno.test("la serialización recorta tool inputs y renderSummaryRequest acota maxChars", () => {
+  const serialized = serializeConversation([
+    { role: "user", content: "u".repeat(20_000) },
+    {
+      role: "assistant",
+      content: "a".repeat(20_000),
+      toolCalls: [{ id: "c1", name: "write_file", input: { content: "w".repeat(10_000) } }],
+    },
+  ])
+  assert(serialized.length < 38_000)
+  assert(serialized.includes("… (truncated)"))
+
+  const bounded = renderSummaryRequest({
+    messages: [
+      { role: "user", content: `INICIO ${"x".repeat(5_000)}` },
+      { role: "assistant", content: "m".repeat(5_000) },
+      { role: "user", content: `${"y".repeat(5_000)} FINAL` },
+    ],
+    maxChars: 3_000,
+  })
+  assert(bounded.length <= 3_000)
+  assert(bounded.includes("INICIO"))
+  assert(bounded.includes("FINAL"))
+})
+
+Deno.test("defaultSummarizer acota el cuerpo de resumen según la ventana del modelo", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const summaryPrompts: string[] = []
+  let calls = 0
+  const llm: Llm = {
+    model: { name: "test-model", contextWindow: 4_000 },
+    complete(request) {
+      calls += 1
+      const last = request.messages.at(-1)?.content ?? ""
+      if (last.includes("<conversation>")) {
+        summaryPrompts.push(last)
+        return Promise.resolve({ content: "resumen acotado" })
+      }
+      return Promise.resolve({ content: `ok-${calls}` })
+    },
+  }
+  const ctx = await openHarness(
+    fileSystem,
+    [
+      promptComponent({ identity: "Base." }),
+      tokenMeterComponent(),
+      compactionComponent({ enabled: false, reserveTokens: 1_000, keepRecentTokens: 10 }),
+      agentComponent(),
+    ],
+    llm,
+  )
+  try {
+    const session = await ctx.sessionStore.create()
+    await session.agent.run("x".repeat(15_000))
+    await session.agent.run("y".repeat(15_000))
+    const outcome = await (session.service("compaction") as CompactionService).compact()
+    assertEquals(outcome.status, "completed")
+    assertEquals(summaryPrompts.length, 1)
+    assert(summaryPrompts[0]!.length <= 5_000)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una segunda compactación en sesión solo envía al sumarizador los mensajes nuevos", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const batches: Array<readonly string[]> = []
+  const ctx = await openHarness(
+    fileSystem,
+    [
+      promptComponent({ identity: "Base." }),
+      tokenMeterComponent(),
+      compactionComponent({
+        keepRecentTokens: 1,
+        summarizer: (input) => {
+          batches.push(input.messages.map((message) => message.content))
+          return Promise.resolve({
+            summary: input.previousSummary === undefined ? "primero" : "segundo",
+          })
+        },
+      }),
+      agentComponent(),
+    ],
+  )
+  try {
+    const session = await ctx.sessionStore.create()
+    await session.agent.run("uno")
+    await session.agent.run("dos")
+    const compaction = session.service("compaction") as CompactionService
+    assertEquals((await compaction.compact()).status, "completed")
+    // Sin cambios nuevos, volver a compactar se omite en vez de repetir el mismo corte.
+    assertEquals((await compaction.compact()).status, "skipped")
+    await session.agent.run("tres")
+    assertEquals((await compaction.compact()).status, "completed")
+    assertEquals(batches, [
+      ["uno", "answer:uno"],
+      ["dos", "answer:dos"],
+    ])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("tras compactar, el medidor y la vista descartan el usage previo de los mensajes conservados", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  let step = 0
+  const llm: Llm = {
+    model: { name: "test-model", contextWindow: 1_048_576 },
+    complete() {
+      step += 1
+      if (step === 1) {
+        return Promise.resolve({ content: "r1", usage: { input: 500_000, output: 500 } })
+      }
+      if (step === 2) {
+        return Promise.resolve({ content: "r2", usage: { input: 950_000, output: 1_000 } })
+      }
+      return Promise.resolve({ content: "r3", usage: { input: 2_000, output: 100 } })
+    },
+  }
+  const ctx = await openHarness(
+    fileSystem,
+    harnessComposition({
+      keepRecentTokens: 1,
+      summarizer: () => Promise.resolve({ summary: "resumen compacto" }),
+    }),
+    llm,
+  )
+  try {
+    const session = await ctx.sessionStore.create()
+    await session.agent.run("uno")
+    await session.agent.run("dos")
+    const meter = session.service("tokenMeter")
+    assert(meter !== undefined)
+    assert(meter.measure().contextTokens >= 951_000)
+
+    const compaction = session.service("compaction") as CompactionService
+    const outcome = await compaction.compact()
+    assertEquals(outcome.status, "completed")
+
+    // El mensaje `assistant` de "dos" se conservó, pero su `usage` de 950k era pre-compactación:
+    // tras compactar, el contexto medido debe reflejar el tamaño real reducido, no 951k.
+    const after = meter.measure()
+    assertEquals(after.lastUsage, undefined)
+    assert(after.contextTokens < 1_000)
+    // Los totales acumulados del historial completo siguen intactos.
+    assertEquals(meter.totals(), { input: 1_450_000, output: 1_500 })
+
+    const view = ctx.sessionStore.view(session.id)
+    assert(view?.usage !== undefined)
+    assert(view.usage.contextTokens < 1_000)
+    assertEquals(view.usage.inputTokens, 1_450_000)
+    assertEquals(view.usage.outputTokens, 1_500)
+
+    // El siguiente turno con `usage` fresco vuelve a anclar `lastUsage`.
+    await session.agent.run("tres")
+    const next = meter.measure()
+    assertEquals(next.lastUsage, { input: 2_000, output: 100 })
+    assertEquals(next.contextTokens, 2_100)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el umbral compacta dentro de un único turno largo con tool calls", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  let step = 0
+  let summaryCalls = 0
+  const llm: Llm = {
+    model: { name: "test-model", contextWindow: 150 },
+    complete(request) {
+      step += 1
+      if (step === 1) {
+        return Promise.resolve({
+          content: "",
+          toolCalls: [{ id: "c1", name: "echo_tool", input: { n: 1 } }],
+        })
+      }
+      if (step === 2) {
+        return Promise.resolve({
+          content: "",
+          toolCalls: [{ id: "c2", name: "echo_tool", input: { n: 2 } }],
+        })
+      }
+      // En el paso 3 la compactación automática ya debió haber reducido el contexto.
+      assert(request.messages.some((message) => message.source === "compaction"))
+      return Promise.resolve({ content: "listo" })
+    },
+  }
+  const echoToolComponent: Component = {
+    inject: ["tools"],
+    provide: [],
+    apply: async function* (ctx) {
+      yield ctx.tools.register({
+        name: "echo_tool",
+        description: "Devuelve un bloque de relleno.",
+        execute: (input) => Promise.resolve(`bloque-${JSON.stringify(input)}-${"z".repeat(400)}`),
+      })
+    },
+  }
+  const ctx = await openHarness(
+    fileSystem,
+    [
+      promptComponent({ identity: "Base." }),
+      echoToolComponent,
+      tokenMeterComponent(),
+      compactionComponent({
+        reserveTokens: 50,
+        keepRecentTokens: 40,
+        summarizer: () => {
+          summaryCalls += 1
+          return Promise.resolve({ summary: "resumen del turno largo" })
+        },
+      }),
+      agentComponent(),
+    ],
+    llm,
+  )
+  try {
+    const session = await ctx.sessionStore.create()
+    const output = await session.agent.run("haz varias lecturas")
+    assertEquals(output, "listo")
+    assertEquals(summaryCalls, 1)
+    assertEquals(session.session.compaction?.()?.summary, "resumen del turno largo")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})

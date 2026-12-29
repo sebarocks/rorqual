@@ -24,9 +24,15 @@ import type {
   TokenMeter,
   TokenUsage,
 } from "../contracts.ts"
-import { leafPath, renderSummaryRequest, selectCompactionCut } from "../compaction.ts"
+import {
+  DEFAULT_MAX_SUMMARY_CHARS,
+  leafPath,
+  renderSummaryRequest,
+  selectCompactionCut,
+} from "../compaction.ts"
 import { HarnessError } from "../errors.ts"
 import type { SessionConfig } from "../sessions.ts"
+import { CHARS_PER_TOKEN } from "../tokens.ts"
 
 const DEFAULT_RESERVE_TOKENS = 16 * 1024
 const DEFAULT_KEEP_RECENT_TOKENS = 20 * 1024
@@ -107,7 +113,6 @@ export function compactionComponent(options: CompactionOptions = {}): Component 
       const meter = ctx.tokenMeter as TokenMeter
       const events = ctx.events as HarnessEvents
       const llm = ctx.llm as Llm
-      const summarizer = customSummarizer ?? defaultSummarizer(llm)
 
       const limitOf = (): {
         readonly measurement: ReturnType<TokenMeter["measure"]>
@@ -117,14 +122,22 @@ export function compactionComponent(options: CompactionOptions = {}): Component 
         return { measurement, limit: contextWindowTokens ?? measurement.limit }
       }
       const thresholdOf = (limit: number): number => Math.max(0, limit - reserveTokens)
+      const summarizer = customSummarizer ??
+        defaultSummarizer(
+          llm,
+          () => summaryCharBudget(limitOf().limit, reserveTokens, charsPerToken ?? CHARS_PER_TOKEN),
+        )
 
       const compact = async (
         reason: "manual" | "threshold",
         instructions?: string,
       ): Promise<CompactionOutcome> => {
-        const { measurement } = limitOf()
+        const { measurement, limit } = limitOf()
+        const effectiveKeepRecent = limit !== undefined && thresholdOf(limit) > 0
+          ? Math.min(keepRecentTokens, Math.max(1, Math.floor(thresholdOf(limit) / 2)))
+          : keepRecentTokens
         const path = leafPath(session.entries?.() ?? [])
-        const cut = selectCompactionCut(path, keepRecentTokens, charsPerToken)
+        const cut = selectCompactionCut(path, effectiveKeepRecent, charsPerToken)
         if (cut === undefined) {
           return { status: "skipped", reason: "nothing to compact" }
         }
@@ -231,14 +244,30 @@ export function compactionComponent(options: CompactionOptions = {}): Component 
   }
 }
 
+/** Presupuesto conservador de caracteres para la llamada de resumen según la ventana. */
+function summaryCharBudget(
+  limit: number | undefined,
+  reserveTokens: number,
+  charsPerToken: number,
+): number {
+  if (limit === undefined) return DEFAULT_MAX_SUMMARY_CHARS
+  const usable = Math.max(0, limit - reserveTokens)
+  const basis = usable > 0 ? usable : limit
+  // Densidad conservadora (~1.5 chars/token cuando charsPerToken=4) para absorber textos densos
+  // (JSON, código, no-ASCII) sin que la propia llamada de resumen desborde la ventana.
+  const conservativeDensity = Math.min(charsPerToken, 2) * 0.75
+  return Math.max(1, Math.floor(basis * conservativeDensity))
+}
+
 /** Sumidero por defecto: una llamada `complete` al proveedor de la sesión, sin streaming. */
-function defaultSummarizer(llm: Llm): Summarizer {
+function defaultSummarizer(llm: Llm, budget: () => number): Summarizer {
   return async (input) => {
     const response = await llm.complete({
       messages: [{
         role: "user",
         content: renderSummaryRequest({
           messages: input.messages,
+          maxChars: budget(),
           ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
           ...(input.previousSummary === undefined
             ? {}

@@ -3,7 +3,7 @@
 | Campo  | Valor                                                       |
 | ------ | ----------------------------------------------------------- |
 | Estado | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito | D1–D330.                                                    |
+| Ámbito | D1–D331.                                                    |
 | Fuente | `development-log.md` y los documentos de cada frente.       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
@@ -3419,3 +3419,60 @@ pruebas de assets y no-solapamiento (`web/tests/assets.test.ts`), pruebas de rec
 exports de `@rorqual/webui/widgets`, assets `/lib/*` de paneles de Ajustes y la re-exportación en
 `model-catalog.js`; anunciada en `CHANGELOG.md` y `docs/versiones.md`. Sin impacto en usuarios del
 CLI ni en datos persistentes.
+
+## Corrección del cálculo y corte de compactación (D331)
+
+**D331 · La compactación opera solo sobre el tramo posterior a la última compactación, permite
+cortar turnos largos con herramientas en fronteras `assistant`, acota el presupuesto del sumarizador
+y descarta el `usage` pre-compactación en la proyección del contexto.** (cerrada)
+
+**Contexto.** Una sesión larga disparó `HTTP 400` del proveedor al superar en más de 5× la ventana
+del modelo (5,28 M frente a 1,04 M tokens). La inspección reveló tres defectos en la compactación
+(D128, D129): (1) `selectCompactionCut` recorría el log completo desde la entrada 0, re-resumiendo
+mensajes ya compactados y produciendo cortes sin avance, mientras `serializeConversation` y
+`defaultSummarizer` enviaban `call.input` y textos extensos sin cota total; (2) el corte solo
+aceptaba fronteras `user`, impidiendo compactar un turno agéntico largo con múltiples rondas de
+tools; y (3) `contextOf` conservaba el `usage` pre-compactación de los mensajes `assistant`
+retenidos, haciendo que `measureContext` reportase el tamaño anterior tras compactar.
+
+**Alternativas.** (1) Mantener cortes únicamente en `user` y truncar solo resultados de tool (no
+resuelve turnos largos con herramientas ni el crecimiento acumulado del sumarizador). (2) Reescribir
+el formato `.jsonl` para almacenar marcas adicionales en los mensajes (rompe compatibilidad sin
+necesidad). (3) Corregir el corte incremental y el respaldo en fronteras `assistant` en
+`compaction.ts`, acotar la petición de `defaultSummarizer` según la ventana del modelo y omitir el
+`usage` pre-compactación en `contextOf` manteniendo intacto el transcript durable. Se adopta (3).
+
+**Decisión.**
+
+- **Corte incremental sin no-op.** `selectCompactionCut` acota el camino al tramo desde
+  `firstKeptEntryId` de la última entrada `compaction` (o tras ella si es `null`), evitando
+  re-resumir historia previa y garantizando que todo corte avance.
+- **Corte dentro de turnos largos con herramientas.** Se mantienen las fronteras `user` como primera
+  opción; si el presupuesto cae dentro de un turno único largo o de un turno final que supera
+  `2 × keepRecentTokens`, se corta en una frontera segura `assistant` (exigiendo pasos previos) sin
+  separar nunca un `tool` de su llamada `assistant`. En `compactionComponent`, cuando hay ventana
+  declarada, `keepRecentTokens` efectivo se acota a la mitad del umbral para evitar bloqueos en
+  ventanas chicas.
+- **Presupuesto del sumarizador.** `serializeConversation` trunca también `call.input`
+  (`MAX_TOOL_CALL_INPUT_CHARS = 2000`) y mensajes `user`/`assistant` (`MAX_MESSAGE_CHARS = 16_000`);
+  `renderSummaryRequest` acepta `maxChars` (recorte por el centro conservando inicio y cola) y
+  `defaultSummarizer` calcula un presupuesto conservador a partir de `limit - reserveTokens` (o
+  `DEFAULT_MAX_SUMMARY_CHARS = 200_000` sin ventana declarada).
+- **Medición sin `usage` obsoleto.** `contextOf` omite el campo `usage` de los mensajes anteriores a
+  la última entrada `compaction` al proyectar el contexto del modelo; `messagesOf` y los totales
+  acumulados (`usageTotals`) conservan el historial intacto.
+
+**Consecuencias y lo que se asume.** La compactación reduce el contexto también dentro de un mismo
+turno de agente con muchas llamadas a herramientas, deja de re-enviar historia ya compactada al
+sumarizador y actualiza el medidor inmediatamente después de compactar. La poda de tool results y la
+recuperación de overflow siguen abiertas en `P12`.
+
+**Verificación.** 7 pruebas de regresión nuevas (escritas primero en rojo) en
+`rorqual/tests/compaction.test.ts` cubriendo corte incremental, no-op, corte en `assistant` con tool
+calls paralelos y compactación consecutiva, truncado de `call.input` y `maxChars`, presupuesto de
+`defaultSummarizer`, descarte de `usage` pre-compactación en medidor/vista y compactación automática
+en un único turno largo; `deno fmt --check`, `deno lint` y `deno task verify` en 0.
+
+**Compatibilidad.** Aditiva en `@rorqual/harness` (nuevas constantes exportadas y parámetro opcional
+`maxChars` en `renderSummaryRequest`). Sin cambios en el formato `.jsonl` ni ruptura en sesiones
+existentes.
