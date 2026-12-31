@@ -131,9 +131,13 @@ async function publishNpm(): Promise<void> {
   }
 }
 
-function dryRunJsr(): void {
+async function dryRunJsr(): Promise<void> {
   const token = Deno.env.get("JSR_TOKEN")
   for (const spec of JSR_PACKAGES) {
+    if (await alreadyPublishedJsr(spec)) {
+      console.log(`JSR dry-run ${spec.name}: ${FAMILY_VERSION} already published, skip`)
+      continue
+    }
     console.log(`JSR dry-run ${spec.name}`)
     run(Deno.execPath(), [
       "publish",
@@ -145,8 +149,12 @@ function dryRunJsr(): void {
   }
 }
 
-function dryRunNpm(): void {
+async function dryRunNpm(): Promise<void> {
   for (const spec of NPM_PACKAGES) {
+    if (await alreadyPublishedNpm(spec)) {
+      console.log(`npm dry-run ${spec.name}: ${FAMILY_VERSION} already published, skip`)
+      continue
+    }
     console.log(`npm dry-run ${spec.name}`)
     run("npm", ["publish", "--dry-run", "--access", "public"], `${root}${spec.dir}`)
   }
@@ -170,8 +178,8 @@ if (dryRun) {
 if (!skipBuild) run(Deno.execPath(), ["task", "build:npm"])
 if (!skipSmoke) run(Deno.execPath(), ["task", "smoke:artifacts"])
 if (!skipDryRun) {
-  if (!npmOnly) dryRunJsr()
-  if (!jsrOnly) dryRunNpm()
+  if (!npmOnly) await dryRunJsr()
+  if (!jsrOnly) await dryRunNpm()
 }
 
 if (dryRun) {

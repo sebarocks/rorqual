@@ -18,22 +18,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
-      - name: check:version
+      - name: verify:ci
         run: |
           set -o pipefail
-          deno task check:version 2>&1 | tee /tmp/ci-step.log
-      - name: verify
-        run: |
-          set -o pipefail
-          deno task verify 2>&1 | tee /tmp/ci-step.log
-      - name: build:npm
-        run: |
-          set -o pipefail
-          deno task build:npm 2>&1 | tee /tmp/ci-step.log
-      - name: release dry-run
-        run: |
-          set -o pipefail
-          deno task release --dry-run --skip-build 2>&1 | tee /tmp/ci-step.log
+          deno task verify:ci 2>&1 | tee /tmp/ci-step.log
       - name: annotate failure
         if: failure()
         run: |

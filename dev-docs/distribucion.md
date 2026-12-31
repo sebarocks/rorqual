@@ -185,7 +185,8 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
 1. Partir de un árbol limpio y un tag anotado `vX.Y.Z`.
 2. `deno task release --dry-run`: chequea la versión, construye los once artefactos npm, corre el
    smoke del artefacto (`smoke:artifacts`) y los dry-runs de JSR y npm. No exige el tag, así que se
-   puede ensayar antes de etiquetar.
+   puede ensayar antes de etiquetar. Los paquetes cuya versión ya está publicada se omiten, igual
+   que en la publicación real, para que el ensayo siga siendo idempotente.
 3. `deno task release`: repite los chequeos y publica. Exige el tag `vX.Y.Z` sobre `HEAD` y un árbol
    limpio. Publica en JSR y npm en orden de dependencias, por paquete, sin flags de slow types.
 4. Instalar desde los registros en directorios limpios (Deno, Node y Bun) y correr un smoke. Es el

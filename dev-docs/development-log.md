@@ -3888,3 +3888,26 @@ Decisiones: D332, D333. Deuda: `P59` retirada en [`dev-docs/deuda.md`](deuda.md)
   sesiones, rechazo de manipulación `{ buildId, entry }` tras aprobación, bordes regex/división en
   `checkSource` y truncamiento de `sourceDiff` en 120 líneas): 7/7 en verde. `deno task verify` con
   código de salida **0** (Deno, Node y Bun; `check`, `check:no-host` y `check:version` en 0).
+
+## Arreglo del ensayo de release con versiones ya publicadas
+
+- **`tools/release.ts`.** `dryRunJsr` y `dryRunNpm` consultan ahora `alreadyPublishedJsr` y
+  `alreadyPublishedNpm`, y omiten los paquetes cuya versión ya está en el registro, igual que la
+  publicación real. Corrige el fallo del workflow `verify` posterior a `0.3.0`, donde
+  `npm publish --dry-run` respondía `You cannot publish over the previously published versions`.
+- **Documentación.** [`ci.md`](ci.md) registra la incidencia, la causa y que el paso no forma parte
+  de `deno task verify`; [`distribucion.md`](distribucion.md) (§7) describe la omisión idempotente;
+  se abre `P65` por la diferencia entre `verify` y la secuencia completa del workflow.
+- **Validación.** `deno task release --dry-run --skip-build` en 0 (21 paquetes omitidos por versión
+  ya publicada), `deno fmt --check tools/release.ts`, `deno lint tools/release.ts` y
+  `deno task verify` en 0 (Deno, Node y Bun).
+
+## Paridad entre `verify` local y el workflow de CI (`P65`)
+
+- **Tarea `verify:ci`.** `deno.json` añade `verify:ci`, que encadena `check:version`, `verify`,
+  `build:npm` y `release --dry-run --skip-build`.
+- **Workflow.** `.github/workflows/verify.yml` sustituye sus cuatro pasos por un único paso que
+  invoca `deno task verify:ci`; conserva la captura de log y la anotación de fallo. `P65` pasa a
+  cerrada en [`deuda.md`](deuda.md).
+- **Validación.** `deno task verify:ci` en 0, `deno fmt --check` y `deno lint`; YAML del workflow
+  parseado.

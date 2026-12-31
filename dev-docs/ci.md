@@ -8,21 +8,24 @@ en [`distribucion.md`](distribucion.md).
 
 ## Workflows
 
-| Archivo                                                             | Disparador                     | Qué hace                                                                  |
-| ------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------- |
-| [`.github/workflows/verify.yml`](../.github/workflows/verify.yml)   | `push`, `pull_request`         | `check:version`, `verify`, `build:npm` y `release --dry-run --skip-build` |
-| [`.github/workflows/release.yml`](../.github/workflows/release.yml) | tags `v*`, `workflow_dispatch` | `verify` y `release` (publicación dual en JSR y npm vía OIDC)             |
+| Archivo                                                             | Disparador                     | Qué hace                                                          |
+| ------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------- |
+| [`.github/workflows/verify.yml`](../.github/workflows/verify.yml)   | `push`, `pull_request`         | `deno task verify:ci` (check:version, verify, build:npm y ensayo) |
+| [`.github/workflows/release.yml`](../.github/workflows/release.yml) | tags `v*`, `workflow_dispatch` | `verify` y `release` (publicación dual en JSR y npm vía OIDC)     |
 
 ### `verify.yml`
 
-Corre cuatro pasos en secuencia:
+Corre un único paso, `deno task verify:ci`, que encadena con `&&`:
 
 1. `deno task check:version` — valida versiones, exports y metadatos de todos los paquetes.
 2. `deno task verify` — encadena con `&&`: type-check, `check:no-host`, `check:version`, suites
    unitarias en Deno y Node, contratos de plataforma (`deno` → `node` → `bun`) y pruebas de modos
-   (`deno` → `node` → `bun`). Como usa `&&`, un fallo en un paso impide ejecutar los siguientes.
+   (`deno` → `node` → `bun`).
 3. `deno task build:npm` — genera los artefactos `dist/` de los paquetes npm.
 4. `deno task release --dry-run --skip-build` — ensaya la publicación en JSR y npm sin publicar.
+
+La tarea es la única definición de la secuencia: el workflow la invoca como único paso y el mismo
+comando reproduce el job en local. Como usa `&&`, un fallo impide ejecutar los siguientes.
 
 ### `release.yml`
 
@@ -120,6 +123,22 @@ Se habilitó `npm publish` directo con OIDC en los 11 paquetes npm para mantener
 una sola pasada en orden de dependencias (`tools/release.ts`), manteniendo provenance firmado con
 Sigstore y sin `NPM_TOKEN` estático. Como `tools/release.ts` es idempotente (`alreadyPublishedJsr` /
 `alreadyPublishedNpm`), re-ejecutar el job de `v0.2.1` omite JSR y completa npm.
+
+### `release --dry-run` con la versión ya publicada (`0.3.0`)
+
+Tras publicar `0.3.0`, el run de `verify` en `master` falló en el paso `release dry-run`
+(`deno task release --dry-run --skip-build`): `npm publish --dry-run` rechaza empaquetar una versión
+que ya existe en el registro (`You cannot publish over the previously published versions: 0.3.0`).
+No es una diferencia de entorno: el mismo comando falla igual en local.
+
+- **Causa:** `dryRunJsr` y `dryRunNpm` no consultaban `alreadyPublishedJsr` / `alreadyPublishedNpm`,
+  a diferencia de la publicación real, que ya es idempotente y omite los paquetes publicados.
+- **Corrección:** ambos dry-runs omiten ahora los paquetes cuya versión ya está en el registro y lo
+  anuncian en la salida. `deno task release --dry-run --skip-build` termina en 0 tras un release y
+  sigue haciendo el ensayo completo de una versión nueva.
+- **Cobertura:** `deno task verify` no incluía `build:npm` ni el ensayo de release; `P65` cerró la
+  brecha con `deno task verify:ci`, que ejecuta la secuencia completa y es lo que invoca el
+  workflow.
 
 ## Mejoras pendientes
 
