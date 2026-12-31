@@ -67,24 +67,24 @@ conservan el diseño que llevó a ellos.
 Documentos de trabajo que **no** son planes ni compromisos: separan un frente, fijan preguntas
 abiertas y esperan decisión.
 
-| Documento                                                                | Qué discute                                                                                                                                       |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`ptc.md`](mejoras/ptc.md)                                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención (Q22–Q26).                                                      |
-| [`sdk.md`](mejoras/sdk.md)                                               | SDK embebido: `createAgent`, bundle `Platform`, `openapi.json` y publicación (SDK-2, SDK-4, SDK-5, SDK-7 abiertas).                               |
-| [`mejoras/contexto.md`](mejoras/contexto.md)                             | Piezas de P12: prompt, tokens, compactación, recuperación y memoria.                                                                              |
-| [`mejoras/mcp.md`](mejoras/mcp.md)                                       | Piezas de P15: transporte, sesión, contenido, autenticación y observabilidad de MCP.                                                              |
-| [`mejoras/contenedores.md`](mejoras/contenedores.md)                     | P39: granularidad, imagen, almacenamiento, kill y Docker/Podman como sandbox.                                                                     |
-| [`mejoras/modo-tui.md`](mejoras/modo-tui.md)                             | Propuesta de modo TUI: entrada cruda, editor, historial, multilínea y renderer.                                                                   |
-| [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md)             | Cambiar modo y aprobación sin cerrar la conversación; registro v8 y lo que falta para portar DSH (V1–V10).                                        |
-| [`mejoras/extensiones-en-escala.md`](mejoras/extensiones-en-escala.md)   | Autoridad declarada, análisis de capacidades, composición y atomicidad cuando las extensiones crecen.                                             |
-| [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)                 | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                                                        |
-| [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)     | Hoja de ruta: web en CLI (`D317`–`D319`), cierres P19 y contrato de runtime (`E1`–`E9`) para próximos `MINOR`.                                    |
-| [`mejoras/webui.md`](mejoras/webui.md)                                   | `@rorqual/webui` como base general: frontera sin chat, capas ortogonales, subpaths tipados (`D320`, `D330`) y pendientes.                         |
-| [`mejoras/perfil-chat.md`](mejoras/perfil-chat.md)                       | Propuesta del perfil `chat`: conversación sin workspace, lectura web acotada y postura sin scratch (CH1–CH5).                                     |
-| [`mejoras/eval-agente.md`](mejoras/eval-agente.md)                       | Propuesta de eval general del agente: tareas ocultas, métricas y presupuesto (EA1–EA6).                                                           |
-| [`mejoras/api-publica.md`](mejoras/api-publica.md)                       | Propuesta de API pública y contratos del SDK: mapa de superficie, `createAgent`, docs y prueba de exports (API1–API4).                            |
-| [`mejoras/workers.md`](mejoras/workers.md)                               | Propuesta de Cloudflare Workers (`P48`, separado de navegador `P64`): despliegue modular con panel/UI y alternativa de Worker por sesión (W1–W6). |
-| [`mejoras/traduccion-ingles.md`](mejoras/traduccion-ingles.md)           | Propuesta de traducción al inglés acotada a Niveles 1 y 2: cara pública, CLI, A2UI y clientes web (TR1–TR5).                                      |
+| Documento                                                            | Qué discute                                                                                                                                       |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`ptc.md`](mejoras/ptc.md)                                           | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención (Q22–Q26).                                                      |
+| [`sdk.md`](mejoras/sdk.md)                                           | SDK embebido: `createAgent`, bundle `Platform`, `openapi.json` y publicación (SDK-2, SDK-4, SDK-5, SDK-7 abiertas).                               |
+| [`mejoras/contexto.md`](mejoras/contexto.md)                         | Piezas de P12: prompt, tokens, compactación, recuperación y memoria.                                                                              |
+| [`mejoras/mcp.md`](mejoras/mcp.md)                                   | Piezas de P15: transporte, sesión, contenido, autenticación y observabilidad de MCP.                                                              |
+| [`mejoras/contenedores.md`](mejoras/contenedores.md)                 | P39: granularidad, imagen, almacenamiento, kill y Docker/Podman como sandbox.                                                                     |
+| [`mejoras/modo-tui.md`](mejoras/modo-tui.md)                         | Propuesta de modo TUI: entrada cruda, editor, historial, multilínea y renderer.                                                                   |
+| [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md)         | Cambiar modo y aprobación sin cerrar la conversación; registro v8 y lo que falta para portar DSH (V1–V10).                                        |
+| [`mejoras/paquetes-extensiones.md`](mejoras/paquetes-extensiones.md) | Paquetes de extensiones (`P19`): varios archivos, dependencias, lockfile, identidad por cierre y debate Opción A vs Opción B (`PK1–PK5`).         |
+| [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)             | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                                                        |
+| [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md) | Hoja de ruta: web en CLI (`D317`–`D319`), cierres P19 y contrato de runtime (`E1`–`E9`) para próximos `MINOR`.                                    |
+| [`mejoras/webui.md`](mejoras/webui.md)                               | `@rorqual/webui` como base general: frontera sin chat, capas ortogonales, subpaths tipados (`D320`, `D330`) y pendientes.                         |
+| [`mejoras/perfil-chat.md`](mejoras/perfil-chat.md)                   | Propuesta del perfil `chat`: conversación sin workspace, lectura web acotada y postura sin scratch (CH1–CH5).                                     |
+| [`mejoras/eval-agente.md`](mejoras/eval-agente.md)                   | Propuesta de eval general del agente: tareas ocultas, métricas y presupuesto (EA1–EA6).                                                           |
+| [`mejoras/api-publica.md`](mejoras/api-publica.md)                   | Propuesta de API pública y contratos del SDK: mapa de superficie, `createAgent`, docs y prueba de exports (API1–API4).                            |
+| [`mejoras/workers.md`](mejoras/workers.md)                           | Propuesta de Cloudflare Workers (`P48`, separado de navegador `P64`): despliegue modular con panel/UI y alternativa de Worker por sesión (W1–W6). |
+| [`mejoras/traduccion-ingles.md`](mejoras/traduccion-ingles.md)       | Propuesta de traducción al inglés acotada a Niveles 1 y 2: cara pública, CLI, A2UI y clientes web (TR1–TR5).                                      |
 
 ## Historia
 
@@ -120,8 +120,11 @@ estado vigente.
 - [`archive/red-extensiones.md`](archive/red-extensiones.md): propuesta de red de extensiones
   (allowlist opcional y aprobación por llamada), **implementada** (pendientes en `P35` y `P39`).
 - [`archive/plan-extensiones-0.1.0.md`](archive/plan-extensiones-0.1.0.md): plan pequeño de
-  despliegue atómico (C1–C5) e informe veraz (A1–A4), **implementado** (deuda residual en `P58`,
-  `P59` y `P60`; B, D y §6 siguen en estudio).
+  despliegue atómico (C1–C5) e informe veraz (A1–A4), **implementado** (deuda residual en `P58` y
+  `P60`; `P59` retirada por `D333`).
+- [`archive/extensiones-en-escala.md`](archive/extensiones-en-escala.md): estudio de extensiones a
+  escala (ejes A–D cerrados por `D332`–`D333` y `plan-extensiones-0.1.0.md`; §6 separado a
+  [`mejoras/paquetes-extensiones.md`](mejoras/paquetes-extensiones.md)).
 - [`archive/web-search.md`](archive/web-search.md): propuesta de búsqueda web transversal,
   **adoptada e implementada por `D327`–`D329`** (validación en vivo en `P63`; `WS5` diferida).
 

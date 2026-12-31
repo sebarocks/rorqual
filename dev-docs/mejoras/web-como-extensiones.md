@@ -1,13 +1,13 @@
 # Modos web y extensiones: paquetes, cierres y contrato de runtime
 
-| Campo        | Valor                                                                                                                                                                                                                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Estado       | **Hoja de ruta acordada (revisión 3).** `D317`–`D319` cerradas en `0.2.0`; `E1`–`E7`, `E9` quedan como arquitectura objetivo (ameritan `MINOR` sucesivos, sin número fijo) y se formalizan al abrir cada corte.                                                                                  |
-| Origen       | [`instalacion-global.md`](../archive/instalacion-global.md) (los addons fallan distinto en cada runtime) y [`extensiones-en-escala.md`](extensiones-en-escala.md) (problemas A–D y §6, camino a paquetes).                                                                                       |
-| Ámbito       | Salida de `0.2.0` (`D317`–`D319`), identidad por cierre, paquetes, contrato de runtime, autoridad declarada, bucle de autoría, assets, instalación global y XDG.                                                                                                                                 |
-| Decisiones   | **Aceptadas para `0.2.0`:** `D317` (retira addons D312; web incluido en CLI), `D318` (`@rorqual/webui`), `D319` (XDG, formaliza E8). **Propuestas (ameritan `MINOR`):** E1–E7, E9 (revisan D210, D223 y **P19**).                                                                                |
-| Documentos   | [`modelo-extensiones.md`](../modelo-extensiones.md), [`extensiones-en-escala.md`](extensiones-en-escala.md), [`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md), [`web-paquetes.md`](../web-paquetes.md), [`distribucion.md`](../distribucion.md), [`../decisiones.md`](../decisiones.md). |
-| Verificación | Plan y decisiones: no toca código. La evidencia de 0.1.1 está en §10; las puertas se escriben al abrir cada corte.                                                                                                                                                                               |
+| Campo        | Valor                                                                                                                                                                                                                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado       | **Hoja de ruta acordada (revisión 3).** `D317`–`D319` cerradas en `0.2.0`; `E1`–`E7`, `E9` quedan como arquitectura objetivo (ameritan `MINOR` sucesivos, sin número fijo) y se formalizan al abrir cada corte.                                                                                                        |
+| Origen       | [`instalacion-global.md`](../archive/instalacion-global.md) (los addons fallan distinto en cada runtime) y [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) (problemas A–D y §6, camino a paquetes).                                                                                                  |
+| Ámbito       | Salida de `0.2.0` (`D317`–`D319`), identidad por cierre, paquetes, contrato de runtime, autoridad declarada, bucle de autoría, assets, instalación global y XDG.                                                                                                                                                       |
+| Decisiones   | **Aceptadas para `0.2.0`:** `D317` (retira addons D312; web incluido en CLI), `D318` (`@rorqual/webui`), `D319` (XDG, formaliza E8). **Propuestas (ameritan `MINOR`):** E1–E7, E9 (revisan D210, D223 y **P19**).                                                                                                      |
+| Documentos   | [`modelo-extensiones.md`](../modelo-extensiones.md), [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md), [`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md), [`web-paquetes.md`](../web-paquetes.md), [`distribucion.md`](../distribucion.md), [`../decisiones.md`](../decisiones.md). |
+| Verificación | Plan y decisiones: no toca código. La evidencia de 0.1.1 está en §10; las puertas se escriben al abrir cada corte.                                                                                                                                                                                                     |
 
 > **Revisión 3 (2026-12-09): plan en tres entregas (`0.2.0` → `MINOR` de P19 → `MINOR` posterior de
 > E5).** La revisión 2 descartó correctamente bundlear el modo en un solo `mod.js` (rompe
@@ -32,7 +32,8 @@
 > harness y **rompe la identidad de clase en el borde**. Un `LauncherError` creado por el bundle no
 > es `instanceof` el `LauncherError` del host (medido: `false`), así que el lanzador no reconoce los
 > errores del artefacto. La conclusión es la inversa: el sistema de extensiones tiene que crecer a
-> paquetes y cierres, como dejó planteado [`extensiones-en-escala.md`](extensiones-en-escala.md) §6.
+> paquetes y cierres, como dejó planteado
+> [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) §6.
 
 ---
 
@@ -93,21 +94,22 @@ Requisitos que el modelo debe cumplir; no son preferencias de la UI:
 
 R2 y R3 son los que hoy no se pueden cumplir sin trampa. R1 y R4 chocan con el artefacto de un solo
 archivo. R6 y R8 chocan con la tarjeta y el bucle de autoría que describe
-[`extensiones-en-escala.md`](extensiones-en-escala.md) §2 y §5.
+[`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) §2 y §5.
 
 ---
 
 ## 3. La reevaluación, eje por eje
 
-[`extensiones-en-escala.md`](extensiones-en-escala.md) separó cuatro problemas y un camino:
+[`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) separó cuatro problemas y un
+camino:
 
-| Eje | Problema                                                        | Estado actual (`0.1.1`)                                                     | Qué hay que decidir                                                                      |
-| --- | --------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| A   | La autoridad declarada no es un límite; el informe puede mentir | A-lite implementado; `ctx.get` abierto                                      | `consumes` como límite, cierre de `ctx.get` y contrato de runtime acotado (`MINOR` P19). |
-| B   | La composición es de un solo montaje y un solo modo             | Fuera de este alcance                                                       | Un modo por arranque alcanza; el multi-montaje queda para después.                       |
+| Eje | Problema                                                        | Estado actual (`0.1.1`)                                                                | Qué hay que decidir                                                                      |
+| --- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| A   | La autoridad declarada no es un límite; el informe puede mentir | A-lite implementado; `ctx.get` abierto                                                 | `consumes` como límite, cierre de `ctx.get` y contrato de runtime acotado (`MINOR` P19). |
+| B   | La composición es de un solo montaje y un solo modo             | Fuera de este alcance                                                                  | Un modo por arranque alcanza; el multi-montaje queda para después.                       |
 | C   | Un despliegue irresoluble puede dejar el perfil sin arranque    | **Implementado** ([`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md)) | Resuelto (C1–C5); solo queda la carrera entre procesos (**P58**).                        |
-| D   | El bucle de autoría no escala                                   | Abierto                                                                     | Construir desde el workspace, `try`, install por identificador (`MINOR` P19).            |
-| §6  | El camino a paquetes: cierre, lockfile, identidad               | Abierto (**P19**)                                                           | Adoptarlo como motor de extensiones en un `MINOR` y migrar web en un `MINOR` posterior.  |
+| D   | El bucle de autoría no escala                                   | Abierto                                                                                | Construir desde el workspace, `try`, install por identificador (`MINOR` P19).            |
+| §6  | El camino a paquetes: cierre, lockfile, identidad               | Abierto (**P19**)                                                                      | Adoptarlo como motor de extensiones en un `MINOR` y migrar web en un `MINOR` posterior.  |
 
 ### 3.1 Lo que el estudio ya dejó dicho
 
@@ -424,8 +426,8 @@ Secuencia acordada por release y corte (≤ 5 decisiones por corte):
 6. **Multi-montaje (B).** Un modo web no lo necesita (y el backend A2UI vive en `launcher/`), pero
    una integración con daemon y tools sí. Queda fuera de esta hoja de ruta.
 7. **Atomicidad (C).** **Resuelta en `0.1.0`** por
-   [`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md) (C1–C5: el plan irresoluble se rechaza
-   antes de escribir). Solo queda la carrera entre procesos (**P58**).
+   [`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md) (C1–C5: el plan irresoluble
+   se rechaza antes de escribir). Solo queda la carrera entre procesos (**P58**).
 8. **Compatibilidad.** Los addons de `0.1.x` se retiran directamente en `0.2.0` (`D317`); para el
    `MINOR` de P19 queda decidir el aviso sobre extensiones existentes que lean claves no declaradas
    con `ctx.get`.
@@ -543,8 +545,8 @@ que «bundlear todo» no es una solución de fondo.
 - [`modelo-extensiones.md`](../modelo-extensiones.md) fija el modelo vigente; este documento propone
   la evolución que un modo web exige y no la contradice en lo que ya funciona (aprobación, plan,
   cierre, ámbitos).
-- [`extensiones-en-escala.md`](extensiones-en-escala.md) §6 fija el camino a paquetes; este
-  documento lo adopta y añade la pieza que faltaba: el contrato de runtime.
+- [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) §6 fija el camino a paquetes;
+  este documento lo adopta y añade la pieza que faltaba: el contrato de runtime.
 - [`web-paquetes.md`](../web-paquetes.md) describe D312; el descubrimiento de addons se reemplaza,
   el empaquetado de assets y modos se conserva como cierre.
 - [`instalacion-global.md`](../archive/instalacion-global.md) registra la limitación actual; la

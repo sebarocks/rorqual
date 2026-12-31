@@ -610,7 +610,13 @@ perfil, con aprobación, y la compatibilidad se comprueba en el montaje real.
 - Ejecutar scripts de instalación o de build dentro del harness.
 - Admitir addons nativos como artefactos.
 - Compartir servicios vivos dentro del árbol.
-- Contención del código de extensión. La aprobación autoriza; no aísla.
+- Contención del código de extensión sin aislamiento real. La aprobación autoriza; no aísla (la
+  contención real in-process queda separada en [`deuda.md`](deuda.md) `P28`).
+- Composición multinivel por extensión: cada artefacto elige **un solo nivel de montaje**
+  (`session`, `profile` o `mode`) y los niveles no se comparten servicios entre sí. Un solo `mode`
+  corre por arranque. A mediano plazo, las herramientas rápidas dentro de una conversación son mejor
+  terreno para PTC ([`mejoras/ptc.md`](mejoras/ptc.md)), skills y tools temporales que para
+  extensiones persistentes de `session` (que se conservan por compatibilidad).
 - Sustituir el registro de tools del proceso por uno compartido.
 - Auto-actualización sin aprobación.
 - Reproducir el conjunto de artefactos con el que nació una sesión, y llevar historial de

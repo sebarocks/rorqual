@@ -1,12 +1,12 @@
 # Prompt de autoría — propuesta
 
-| Campo        | Valor                                                                                                                                                                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Origen       | Smokes de autoría (etapas 31–32). La guía que lee el modelo es un literal de [`authoring-open-smoke.ts`](../../examples/authoring-open-smoke.ts#L13-L38)                                               |
-| Estado       | **Propuesta no comprometida.** No hay plan aprobado ni `D`; no se implementa ahora                                                                                                                     |
-| Ámbito       | El documento que lee el modelo cuando escribe una extensión: contrato, catálogo de claves y hooks, montajes, límites, ejemplos, ciclo de despliegue y diagnóstico                                      |
-| Verificación | Propuesta: prueba de documento que construye y monta los ejemplos, y tarea de `check` que compara las listas con el código                                                                             |
-| Relación     | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13, [`extensiones-en-escala.md`](extensiones-en-escala.md), [`smoke-tests.md`](../smoke-tests.md), [`docs/uso.md`](../../docs/uso.md) |
+| Campo        | Valor                                                                                                                                                                                                             |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen       | Smokes de autoría (etapas 31–32). La guía que lee el modelo es un literal de [`authoring-open-smoke.ts`](../../examples/authoring-open-smoke.ts#L13-L38)                                                          |
+| Estado       | **Propuesta no comprometida.** No hay plan aprobado ni `D`; no se implementa ahora                                                                                                                                |
+| Ámbito       | El documento que lee el modelo cuando escribe una extensión: contrato, catálogo de claves y hooks, montajes, límites, ejemplos, ciclo de despliegue y diagnóstico                                                 |
+| Verificación | Propuesta: prueba de documento que construye y monta los ejemplos, y tarea de `check` que compara las listas con el código                                                                                        |
+| Relación     | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13, [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md), [`smoke-tests.md`](../smoke-tests.md), [`docs/uso.md`](../../docs/uso.md) |
 
 ## 0. Cómo leerlo
 
@@ -218,8 +218,9 @@ Para que el prompt no vuelva a ser un literal con un bullet falso:
 5. **Prueba de documento.** Cada ejemplo de §3.5 se construye con `staticBuilder` y se monta en un
    árbol falso, y se ejecuta su caso. Es el embrión del kit que D155 dejó fuera.
 6. **Honestidad del informe.** La guía explica `verified`/`declared`/`unverified` y qué **no**
-   detecta el escaneo, con el enlace a [`extensiones-en-escala.md`](extensiones-en-escala.md) §2. Un
-   autor que entiende el informe declara `capabilities` con cuidado.
+   detecta el escaneo, con el enlace a
+   [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) §2. Un autor que entiende el
+   informe declara `capabilities` con cuidado.
 7. **Presupuesto de contexto.** El documento entero debería caber en unos pocos miles de tokens; si
    crece, las tablas y los ejemplos van a un apéndice que la tool sirve por secciones.
 
@@ -274,8 +275,8 @@ decisión: el builder no la leía, la instalación no la resolvía, el plan solo
 y no lo es enseña a confiar en un gestor de paquetes que no existe.
 
 Cuando haya paquetes, la declaración será el **lockfile** y la identidad el **cierre**
-([`extensiones-en-escala.md`](extensiones-en-escala.md) §6), no una lista informativa. Hasta
-entonces, `externals` sigue rechazándose con `link: "inline"` y `link: "resolved"` sigue reservado
+([`paquetes-extensiones.md`](paquetes-extensiones.md)), no una lista informativa. Hasta entonces,
+`externals` sigue rechazándose con `link: "inline"` y `link: "resolved"` sigue reservado
 ([`extension-source.ts`](../../rorqual/src/capabilities/extension-source.ts#L129-L164)).
 
 ## 6. Cómo medirlo
@@ -305,8 +306,8 @@ después de un fallo son las dos métricas que dicen si el documento sirve.
 - El **contrato de modos**: `Composition`, flags, puertos y secretos viven en
   [`mode-plugin.ts`](../../launcher/src/mode-plugin.ts) y en el ejemplo de Telegram; la guía de
   autoría debe enlazarlo, no duplicarlo.
-- **Publicación y registro** (Etapa C, **P19**): el camino y sus pasos están en
-  [`extensiones-en-escala.md`](extensiones-en-escala.md) §6.
+- **Publicación y registro** (Etapa C, **P19**): el diseño de paquetes y sus opciones están en
+  [`paquetes-extensiones.md`](paquetes-extensiones.md).
 - **Secretos y configuración por perfil**: hueco de capacidades, no de prompt; su nota es propia.
 - La **historia** de las decisiones: eso es [`development-log.md`](../development-log.md).
 
@@ -314,8 +315,8 @@ después de un fallo son las dos métricas que dicen si el documento sirve.
 
 - [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13 fija el contrato de autoría y
   D155 el alcance; esta nota propone cómo se le cuenta al modelo, sin cambiar el modelo.
-- [`extensiones-en-escala.md`](extensiones-en-escala.md) §2 decide qué se puede prometer sobre
-  autoridad e informe; el §3.3 y el §4, punto 6, de este documento dependen de esa decisión.
+- [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) §2 decide qué se puede prometer
+  sobre autoridad e informe; el §3.3 y el §4, punto 6, de este documento dependen de esa decisión.
 - [`smoke-tests.md`](../smoke-tests.md): el smoke abierto pasa a leer el documento real; el guiado
   sigue midiendo el cableado.
 - **P49** y [`development-log.md`](../development-log.md) etapas 31–32: el eval y el registro de lo
