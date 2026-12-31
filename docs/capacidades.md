@@ -10,7 +10,7 @@
 | MCP         | tools del servidor y `tool_search`                                                                                                                                   |
 | Skills      | `load_skill`                                                                                                                                                         |
 | Subagentes  | `subagent_explore`, `subagent_work`                                                                                                                                  |
-| Extensiones | `install_extension`, `remove_extension`, `list_extensions`, `build_extension`                                                                                        |
+| Extensiones | `install_extension`, `remove_extension`, `list_extensions`, `build_extension`, `try_extension`                                                                       |
 | A2UI        | `render_ui`                                                                                                                                                          |
 
 `fs` escribe de forma atómica, observa los cambios como plugin y expone solo las tools que el
@@ -73,14 +73,22 @@ de aprobación y tiene un tope de turnos.
 
 ## Extensiones
 
-Una extensión es despliegue de perfil, no autoextensión de sesión. La composición `capabilities`
-monta la lectura (`list_extensions`); la composición `creator` monta además `build_extension`,
-`install_extension` y `remove_extension`.
+Una extensión es despliegue de perfil, no autoextensión de sesión, y elige un único nivel de montaje
+(`session`, `profile` o `mode`). La composición `capabilities` monta la lectura (`list_extensions`);
+la composición `creator` monta además `build_extension`, `try_extension`, `install_extension` y
+`remove_extension`.
 
-El perfil `creator` se siembra en el home. Montarlo exige `--profile creator` y cada instalación
-pasa por aprobación por `(perfil, id@hash)`. El plan del proceso se fija al arrancar: una extensión
-instalada queda disponible en el siguiente arranque. `POST /sessions/:id/reload` remonta el mismo
-plan y no cambia el transcript. Editar `profile.json` exige reiniciar el proceso.
+En `creator`, las extensiones pueden editarse como archivos del workspace, construirse por ruta con
+`build_extension` (que devuelve un `buildId` de sesión), probarse en seco con `try_extension` en un
+árbol desechable (sin escribir el perfil ni abrir aprobaciones) e instalarse por `buildId`. Cada
+instalación pide aprobación humana por `(perfil, id@hash)` mostrando qué necesita en lenguaje
+natural y, al actualizar, un diff compacto del código. Las extensiones corren in-process sin
+sandbox: la aprobación autoriza código de confianza.
+
+El perfil `creator` se siembra en el home. Montarlo exige `--profile creator`. El plan del proceso
+se fija al arrancar: una extensión instalada queda disponible en el siguiente arranque.
+`POST /sessions/:id/reload` remonta el mismo plan y no cambia el transcript. Editar `profile.json`
+exige reiniciar el proceso.
 
 ## Aprobación
 

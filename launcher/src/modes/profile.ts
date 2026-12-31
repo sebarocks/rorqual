@@ -17,7 +17,6 @@ import {
   ARTIFACT_ENTRY,
   artifactTreeHash,
   type CapabilityReport,
-  capabilityReportFor,
   collectArtifacts,
   type CreateComponentInput,
   installProfileArtifact,
@@ -31,6 +30,7 @@ import {
   removeProfileArtifact,
   resolveInstallPlan,
   sealProfilePlan,
+  unverifiedReport,
 } from "@rorqual/harness"
 import type { Composition, FlagSpec, LauncherPorts } from "../contracts.ts"
 import { missingPortError, planError, usageError } from "../errors.ts"
@@ -144,7 +144,7 @@ export const profileComposition: Composition<LauncherPorts> = {
       } catch {
         throw usageError(`the manifest is not valid JSON: ${path}`)
       }
-      const { input, descriptor, capabilities } = readManifest(manifest)
+      const { input, descriptor, capabilities, needs } = readManifest(manifest)
       const tree = readArtifactTree({
         files: [{ path: ARTIFACT_ENTRY, content: input.source }, ...(input.files ?? [])],
       })
@@ -166,6 +166,7 @@ export const profileComposition: Composition<LauncherPorts> = {
         )
       }
 
+      if (needs !== undefined) ports.output(`Necesita: ${needs}`)
       const answer = await terminal.ask(
         `Install "${input.id}" (${hash}) in profile "${name}"? [y/N] `,
         controller.signal,
@@ -195,7 +196,7 @@ export const profileComposition: Composition<LauncherPorts> = {
 }
 
 /**
- * Lee el manifiesto del canal humano en cualquiera de sus dos formas (M16.2).
+ * Lee el manifiesto del canal humano en cualquiera de sus dos formas (M16.2; D333).
  *
  * La forma de despliegue (`format`, `scope`, `entry`, `provides`, `consumes`, …) es la misma que usa
  * el agente: una sola definición de lo que es un artefacto aceptable, y el camino humano y el de CI
@@ -206,6 +207,7 @@ function readManifest(manifest: unknown): {
   readonly input: CreateComponentInput
   readonly descriptor?: ProfileArtifactDescriptor
   readonly capabilities?: CapabilityReport
+  readonly needs?: string
 } {
   const record = typeof manifest === "object" && manifest !== null && !Array.isArray(manifest)
     ? manifest as Record<string, unknown>
@@ -215,17 +217,21 @@ function readManifest(manifest: unknown): {
     return {
       input: manifestToCreateInput(deployment),
       ...(deployment.descriptor === undefined ? {} : { descriptor: deployment.descriptor }),
-      // La aprobación durable guarda lo que el escaneo observó, completado con lo declarado: el
-      // mismo informe que la tarjeta del agente (D160).
-      capabilities: capabilityReportFor(deployment.entry, deployment.capabilities),
+      // D333 (A-1): la aprobación guarda lo declarado o `unverified`, sin escaneo regex.
+      capabilities: deployment.capabilities,
+      ...(deployment.needs === undefined ? {} : { needs: deployment.needs }),
     }
   }
   const input = readCreateInput(manifest)
+  const needs = typeof record?.needs === "string" && record.needs.trim().length > 0
+    ? record.needs.trim()
+    : undefined
   return {
     input,
     ...(record?.descriptor === undefined
       ? {}
       : { descriptor: record.descriptor as ProfileArtifactDescriptor }),
-    capabilities: capabilityReportFor(input.source),
+    capabilities: unverifiedReport(),
+    ...(needs === undefined ? {} : { needs }),
   }
 }

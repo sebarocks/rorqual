@@ -67,6 +67,9 @@ export function formatPlanDetails(details, maxChars = MAX_PLAN_CHARS) {
     lines.push(`plan ${fingerprint} (${nodes.length} nodos)`)
     const power = nodes.filter((node) => node.mount !== "session")
     const session = nodes.length - power.length
+    if (typeof details.needs === "string" && details.needs.length > 0) {
+      lines.push(`necesita: ${details.needs}`)
+    }
     if (typeof details.capabilitySummary === "string") {
       lines.push(`capacidades: ${details.capabilitySummary}`)
     }
@@ -92,15 +95,24 @@ export function formatPlanDetails(details, maxChars = MAX_PLAN_CHARS) {
     if (typeof details.privilege === "string") lines.push(`privilegio: ${details.privilege}`)
     if (typeof details.planError === "string") lines.push(`plan no resoluble: ${details.planError}`)
     if (typeof details.effect === "string") lines.push(`efecto: ${details.effect}`)
+    if (typeof details.sourceDiff === "string" && details.sourceDiff.length > 0) {
+      lines.push(`cambios:\n${details.sourceDiff}`)
+    }
   } else {
     // Sin plan, el motivo sigue siendo lo que la persona necesita para decidir (C4).
     if (typeof details.planError === "string") {
       lines.push(`plan no resoluble: ${details.planError}`)
     }
+    if (typeof details.needs === "string" && details.needs.length > 0) {
+      lines.push(`necesita: ${details.needs}`)
+    }
     if (typeof details.capabilitySummary === "string") {
       lines.push(`capacidades: ${details.capabilitySummary}`)
     }
     if (typeof details.surface === "string") lines.push(`superficie: ${details.surface}`)
+    if (typeof details.sourceDiff === "string" && details.sourceDiff.length > 0) {
+      lines.push(`cambios:\n${details.sourceDiff}`)
+    }
   }
   if (lines.length === 0) return ""
   const text = lines.join("\n")

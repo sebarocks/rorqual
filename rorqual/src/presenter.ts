@@ -294,10 +294,16 @@ function approvalCardLines(details: unknown): readonly string[] | undefined {
     // un JSON truncado (C4).
     lines.push(`plan no resoluble: ${details.planError}`)
   }
+  if (typeof details.needs === "string" && details.needs.length > 0) {
+    lines.push(`necesita: ${details.needs}`)
+  }
   if (typeof details.capabilitySummary === "string") {
     lines.push(`capacidades: ${details.capabilitySummary}`)
   }
   if (typeof details.surface === "string") lines.push(`superficie: ${details.surface}`)
+  if (typeof details.sourceDiff === "string" && details.sourceDiff.length > 0) {
+    lines.push(`cambios:\n${details.sourceDiff}`)
+  }
   return lines.length === 0 ? undefined : lines
 }
 

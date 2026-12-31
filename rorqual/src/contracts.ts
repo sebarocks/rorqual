@@ -7,6 +7,8 @@ import {
   type Fiber,
 } from "@rorqual/stroma"
 import type { Commands } from "./commands.ts"
+import type { AuthoringBuildCache } from "./capabilities/extension-build-cache.ts"
+import type { DryRunLogger } from "./capabilities/extension-try.ts"
 import type { HarnessErrorCode } from "./errors.ts"
 import type { Presenter } from "./presenter.ts"
 
@@ -1872,6 +1874,12 @@ export interface ExtensionManifest {
   readonly version?: string
   /** Para qué sirve el artefacto: lo que la tarjeta de aprobación muestra al humano. */
   readonly purpose: string
+  /**
+   * Explicación en lenguaje natural de lo que la extensión necesita y hace (estilo DSH, D333).
+   *
+   * Es declaración legible del autor para la tarjeta de aprobación, no una barrera de ejecución.
+   */
+  readonly needs?: string
   /** Empaquetado de la entrada (D223); `tree` y `wasm` se reservan y el host los rechaza. */
   readonly format: ExtensionFormat
   /** Modo de enlace (D223); solo `inline` hasta la Etapa C. */
@@ -4156,6 +4164,10 @@ export interface RorqualServices {
   web: WebService
   webSearch: WebSearchService
   extensions: Extensions
+  /** Caché en memoria de builds de autoría de la sesión (`buildId`, D332). */
+  authoringBuilds: AuthoringBuildCache
+  /** Diagnóstico ligero en dry-run (`try_extension`, D332). */
+  log: DryRunLogger
   /** Archivos del árbol del artefacto que corre en esta fiber (D210). */
   artifact: ArtifactReader
 }

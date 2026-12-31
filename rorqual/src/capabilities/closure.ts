@@ -280,7 +280,19 @@ function checkCompleteness(
           .filter((candidate) => !sameScope(candidate) && candidate.provides.includes(key))
           .map((candidate) => `${candidate.id} (${candidate.mount})`)
         if (otherScope.length > 0) {
-          return `"${key}" (provided in another mount scope by ${otherScope.join(", ")})`
+          return `"${key}" (provided in another mount scope by ${
+            otherScope.join(", ")
+          }; each extension runs in a single mount level and cannot consume keys across scopes)`
+        }
+        const otherBase =
+          (Object.entries(scopes) as readonly [NodeMount, readonly string[] | undefined][])
+            .filter(([mount, baseKeys]) => mount !== node.mount && baseKeys?.includes(key))
+            .map(([mount]) => mount)
+        if (otherBase.length > 0) {
+          return `"${key}" (available only in mount "${
+            otherBase.join(", ")
+          }", not "${node.mount}"; ` +
+            "each extension runs in a single mount level and cannot consume keys across scopes)"
         }
         return `"${key}"`
       })

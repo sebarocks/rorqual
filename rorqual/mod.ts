@@ -405,12 +405,28 @@ export {
   authoringTools,
 } from "./src/capabilities/extension-authoring.ts"
 export {
+  AUTHORING_BUILD_CACHE_KEY,
+  AUTHORING_CACHE_MAX_ENTRIES,
+  type AuthoringBuildCache,
+  authoringBuildCacheComponent,
+  type AuthoringBuildCacheOptions,
+  type AuthoringBuildEntry,
+  type AuthoringBuildRecord,
+  createAuthoringBuildCache,
+} from "./src/capabilities/extension-build-cache.ts"
+export {
+  type DryRunLogger,
+  tryExtensionTool,
+  type TryExtensionToolOptions,
+} from "./src/capabilities/extension-try.ts"
+export {
   type ExtensionIndex,
   type ExtensionIndexEntry,
   readExtensionIndex,
 } from "./src/capabilities/extension-index.ts"
 export {
   EXTENSION_INSTALL_KIND,
+  EXTENSION_SURFACE_NOTE,
   type ExtensionDeployToolOptions,
   installExtensionTool,
   listExtensionsTool,

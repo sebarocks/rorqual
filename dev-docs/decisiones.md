@@ -3,7 +3,7 @@
 | Campo  | Valor                                                       |
 | ------ | ----------------------------------------------------------- |
 | Estado | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito | D1–D331.                                                    |
+| Ámbito | D1–D333.                                                    |
 | Fuente | `development-log.md` y los documentos de cada frente.       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
@@ -3476,3 +3476,116 @@ en un único turno largo; `deno fmt --check`, `deno lint` y `deno task verify` e
 **Compatibilidad.** Aditiva en `@rorqual/harness` (nuevas constantes exportadas y parámetro opcional
 `maxChars` en `renderSummaryRequest`). Sin cambios en el formato `.jsonl` ni ruptura en sesiones
 existentes.
+
+## Flujo de autoría de extensiones sobre `ctx.fs`, caché por sesión (`buildId`) y `try_extension` (D332)
+
+**D332 · La autoría de extensiones en `creator` adopta un flujo basado en archivos sobre el servicio
+portable `ctx.fs` (`write`/`edit` → `build_extension` desde ruta → `try_extension` en árbol
+desechable → `install_extension` por `buildId`), respaldado por una caché de sesión
+(`authoringBuildCacheComponent`), manteniendo compatibilidad con el modo inline.** (cerrada)
+
+**Contexto.** En `M16.4`, `build_extension` exigía el código completo como string inline (`entry`) e
+`install_extension` exigía reenviar el manifiesto entero en JSON. Para corregir una línea en una
+extensión de 500 líneas había que reemitirla completa (10–15k tokens por iteración), sin prueba en
+seco ni diagnóstico antes de pedir aprobación humana. La nota
+[`archive/extensiones-en-escala.md`](archive/extensiones-en-escala.md) §5 (eje D) propuso migrar a
+un flujo con archivos sin romper la portabilidad entre runtimes.
+
+**Alternativas.** (1) Mantener solo texto inline para evitar tocar `fs` (no escala en tokens ni en
+ergonomía). (2) Leer archivos con APIs del host en `hosts/*` (rompe la portabilidad de
+`@rorqual/harness`). (3) Leer mediante el servicio portable `ctx.fs` (`FsBackend`), aislar la caché
+de `buildId` como servicio Stroma por sesión (`authoringBuilds`) y añadir `try_extension` sobre un
+`Context` desechable usando `import("data:text/javascript;charset=utf-8,...")` (portable en Deno,
+Node 24 y Bun sin disco ni permisos extra). Se adopta (3).
+
+**Decisión.**
+
+- **Caché de sesión aislada (`extension-build-cache.ts`).** `authoringBuildCacheComponent` provee
+  `authoringBuilds` por sesión (tope FIFO de 32 entradas, limpieza automática en `dispose`),
+  evitando cualquier fuga de `buildId` entre sesiones de un mismo proceso.
+- **`build_extension` desde ruta (`extension-authoring.ts`).** Acepta `entryPath` y `filePaths`
+  leídos vía `ctx.fs` (respetando los `roots` del workspace), rechaza mezclarlos con `entry`/`files`
+  inline, almacena el manifiesto construido en `authoringBuilds` y devuelve `buildId` omitiendo el
+  blob completo del manifiesto en modo archivo (salvo `includeManifest: true`). El modo inline se
+  conserva como respaldo retrocompatible.
+- **Dry-run seguro (`extension-try.ts`, `try_extension`).** Monta el `buildId` en un `Context`
+  desechable con `approval` cerrado (siempre deniega), `fs` envuelto en modo estrictamente de solo
+  lectura, `ctx.artifact` en memoria y `ctx.log` acotado (64 líneas / 8 KiB). Reporta estado,
+  `registeredTools`, avisos por falta de `inputSchema`/descripción, resultado o error de una
+  invocación opcional con plazo (`timeoutMs`), y revierte siempre el árbol en `finally`. Nunca
+  escribe en `ExtensionStore` ni en el perfil.
+- **`install_extension` por `buildId` (`extension-tools.ts`).** Resuelve `{ buildId, profile? }`
+  tanto al construir la tarjeta de aprobación como en `execute`, rechazando mezclar `buildId` con
+  campos inline del manifiesto.
+- **Diagnóstico de nivel único (`closure.ts`, eje B).** Cuando una extensión pide una clave que solo
+  existe en otro ámbito de montaje (`profile`/`mode`/`session`), el error del plan nombra el ámbito
+  donde vive esa clave y aclara el límite de un solo nivel por extensión.
+
+**Consecuencias y lo que se asume.** El agente puede editar extensiones grandes con `edit_file`,
+construir y probar con `try_extension` antes de mostrar una tarjeta al usuario e instalar con un
+`buildId` corto, manteniendo `@rorqual/harness` 100 % libre de host.
+
+**Verificación.** Pruebas en `rorqual/tests/extension-try.test.ts` y
+`rorqual/tests/extension-deploy.test.ts`, sonda adversarial de 7 comprobaciones sobre
+`creatorComposition` y `denoFileSystem` reales (escape de rutas, denegación de escritura/borrado/
+parche/aprobación en dry-run, timeout, robo de `buildId` entre sesiones, mezcla `buildId`+`entry`),
+`deno task check:no-host` y `deno task verify` en 0.
+
+**Compatibilidad.** Aditiva en `@rorqual/harness`; las llamadas existentes con `entry` inline y
+manifiesto completo siguen funcionando igual y los formatos persistentes no cambian.
+
+## Tarjeta de aprobación en lenguaje natural, diff entre hashes y retiro del análisis regex de capacidades (D333)
+
+**D333 · Las extensiones in-process asumen confianza explícita sin contención fingida (camino A-1):
+se retira el análisis regex de capacidades del flujo de aprobación y de las tarjetas nuevas, la
+tarjeta muestra explicación en lenguaje natural (`purpose` y `needs`) y un diff compacto
+(`sourceDiff`) al actualizar un `id` existente, `checkSource` queda solo como lint de portabilidad
+(corrigiendo falsos positivos en literales regex), los helpers regex quedan `@deprecated` y se
+retira `P59`.** (cerrada)
+
+**Contexto.** El escaneo regex `analyzeSource` introducido en `M16.3` creaba una zona gris: no era
+un sandbox real (fácil de evadir con destructuring o acceso computado) pero aparecía en la tarjeta
+como un informe de seguridad. Además, `maskNonCode` en `checkSource` disparaba falsos positivos
+sobre literales regex válidos como `const r = /window/`. La revisión del eje A en
+[`archive/extensiones-en-escala.md`](archive/extensiones-en-escala.md) §2 fijó el principio de que
+la contención debe ser real (`P28`) o no existir.
+
+**Alternativas.** (1) Endurecer el análisis regex con un parser JS completo (sigue sin aislar un
+módulo in-process). (2) Cerrar `ctx.get` como «contención» (solo es higiene de dependencias:
+in-process siguen abiertos globals y prototipos). (3) Camino A-1 puro (estilo DSH): confianza
+explícita en la aprobación humana con explicación en lenguaje natural, diff de código entre
+versiones y aviso claro de ejecución sin sandbox, dejando el aislamiento real separado en `P28`. Se
+adopta (3).
+
+**Decisión.**
+
+- **Campo `needs` en lenguaje natural.** `ExtensionManifest`, `build_extension`, `install_extension`
+  y `profile --install` aceptan `needs` (hasta 400 caracteres) para explicar en lenguaje claro qué
+  necesita y qué hace la extensión.
+- **Diff compacto en actualizaciones (`sourceDiff`).** Cuando `install_extension` actualiza un `id`
+  ya presente en el perfil con otra huella, la tarjeta adjunta `previousHash` y un diff de líneas
+  acotado (máx. 36 líneas / 1 800 caracteres) entre el `mod.js` anterior y el candidato.
+- **Retiro del análisis regex de capacidades.** `staticBuilder.build`, `build_extension`,
+  `install_extension` y `profile --install` dejan de ejecutar `analyzeSource`/`capabilityReportFor`;
+  las tarjetas nuevas ya no emiten `capabilitySummary` y aclaran en `surface` que la extensión corre
+  in-process sin sandbox y que `consumes` es intención declarada. `presenter.ts` y
+  `web/ui/lib/approval.js` renderizan `necesita`, `superficie` y `cambios` (conservando lectura de
+  `capabilitySummary` solo si llega en aprobaciones históricas).
+- **Deprecación compatible y lint de portabilidad.** `analyzeSource`, `mergeCapabilityReports`,
+  `summarizeCapabilities` y `capabilityReportFor` permanecen exportados en `@rorqual/harness` con
+  `@deprecated` para respetar la política `0.MINOR` (`D326`). `maskNonCode` en `extension-source.ts`
+  enmascara literales regex (`/(?:)/`) sin afectar divisiones reales, manteniendo `checkSource` como
+  lint de portabilidad (`D112`). Se retira la deuda `P59`.
+
+**Consecuencias y lo que se asume.** Desaparece la falsa sensación de aislamiento del escaneo regex;
+el humano aprueba con intención legible y diff revisable. El aislamiento técnico real in-process
+sigue separado en `P28` (WASM) o en procesos/Workers externos.
+
+**Verificación.** Pruebas en `rorqual/tests/extension-deploy.test.ts`,
+`rorqual/tests/extension-try.test.ts` y `web/tests/approval.test.ts`, regeneración de assets
+(`deno task generate:web`), sonda adversarial (diff acotado en 120 líneas cambiadas y casos borde
+regex/división en `checkSource`), `deno fmt --check` y `deno task verify` en 0.
+
+**Compatibilidad.** Aditiva y compatible con aviso de deprecación: los helpers `analyzeSource`,
+`mergeCapabilityReports`, `summarizeCapabilities` y `capabilityReportFor` siguen exportados como
+`@deprecated`; los formatos persistentes (`approvals.jsonl`, `index.jsonl`, `.jsonl`) no cambian.

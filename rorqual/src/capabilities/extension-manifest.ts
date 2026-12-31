@@ -43,6 +43,8 @@ export const EXTENSION_BUNDLE_MAX_BYTES = 256 * 1024
 export const EXTENSION_MAX_EFFECTS = 16
 /** Tope de la etiqueta de versión del autor. */
 const VERSION_LABEL_MAX = 64
+/** Tope de la explicación en lenguaje natural de lo que la extensión necesita (D333). */
+const NEEDS_MAX_LENGTH = 400
 const EFFECT_MAX_LENGTH = 200
 
 const CAPABILITY_STATES: readonly CapabilityState[] = ["verified", "declared", "unverified"]
@@ -77,6 +79,9 @@ export function readExtensionManifest(input: unknown): ExtensionManifest {
   }
   const id = readId(input.id)
   const purpose = readPurpose(input.purpose)
+  const needs = input.needs === undefined
+    ? undefined
+    : readLabel(input.needs, "needs", NEEDS_MAX_LENGTH)
   const format = readFormat(input.format)
   if (format === undefined) throw invalid('format is required and must be "source" or "bundle"')
   const link = readLink(input.link) ?? "inline"
@@ -119,6 +124,7 @@ export function readExtensionManifest(input: unknown): ExtensionManifest {
     id,
     ...(version === undefined ? {} : { version }),
     purpose,
+    ...(needs === undefined ? {} : { needs }),
     format,
     link,
     scope,

@@ -259,11 +259,31 @@ export function checkSource(source: string): readonly string[] {
 }
 
 /**
- * enmascara comentarios y contenidos de cadena.
+ * Palabras clave tras las cuales `/` inicia un literal de expresión regular en lugar de división.
+ */
+const REGEX_PREV_KEYWORDS = new Set([
+  "return",
+  "throw",
+  "case",
+  "typeof",
+  "void",
+  "in",
+  "instanceof",
+  "new",
+  "delete",
+  "yield",
+  "await",
+  "of",
+  "else",
+  "do",
+])
+
+/**
+ * Enmascara comentarios, cadenas y literales de expresión regular.
  *
  * Las comillas se conservan para que un `from "…"` siga siendo detectable como re-exportación. Los
- * literales de plantilla se enmascaran enteros, incluidas sus interpolaciones: el lint no pretende
- * analizar el lenguaje, solo evitar dependencias accidentales del host.
+ * literales de expresión regular se reemplazan por `/(?:)/` para evitar falsos positivos como
+ * `const r = /window/`. Es un lint de portabilidad, no un parser completo ni una barrera de seguridad.
  */
 export function maskNonCode(source: string): string {
   let masked = ""
@@ -283,6 +303,14 @@ export function maskNonCode(source: string): string {
       }
       index += 2
       continue
+    }
+    if (char === "/" && canStartRegex(masked)) {
+      const end = scanRegexLiteral(source, index)
+      if (end !== -1) {
+        masked += "/(?:)/"
+        index = end
+        continue
+      }
     }
     if (char === '"' || char === "'" || char === "`") {
       const quote = char
@@ -309,6 +337,50 @@ export function maskNonCode(source: string): string {
     index++
   }
   return masked
+}
+
+function canStartRegex(preceding: string): boolean {
+  let end = preceding.length - 1
+  while (end >= 0 && /\s/.test(preceding[end])) end--
+  if (end < 0) return true
+  const ch = preceding[end]
+  if ("=([{,;:!?&|^~+-*%<>".includes(ch)) return true
+  if (/[A-Za-z_$]/.test(ch)) {
+    let start = end
+    while (start > 0 && /[\w$]/.test(preceding[start - 1])) start--
+    return REGEX_PREV_KEYWORDS.has(preceding.slice(start, end + 1))
+  }
+  return false
+}
+
+function scanRegexLiteral(source: string, start: number): number {
+  let index = start + 1
+  let inClass = false
+  while (index < source.length) {
+    const ch = source[index]
+    if (ch === "\n" || ch === "\r") return -1
+    if (ch === "\\") {
+      index += 2
+      continue
+    }
+    if (ch === "[") {
+      inClass = true
+      index++
+      continue
+    }
+    if (ch === "]" && inClass) {
+      inClass = false
+      index++
+      continue
+    }
+    if (ch === "/" && !inClass) {
+      index++
+      while (index < source.length && /[a-z]/i.test(source[index])) index++
+      return index
+    }
+    index++
+  }
+  return -1
 }
 
 function invalid(message: string): HarnessError {

@@ -27,14 +27,15 @@ import type {
 import { canonicalJson } from "./approval-audit.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { isProfileName } from "../profiles.ts"
-import { artifactTreeHash } from "./artifact-tree.ts"
-import { capabilityReportFor, summarizeCapabilities } from "./extension-build.ts"
+import { artifactEntry, artifactTreeHash } from "./artifact-tree.ts"
+import { AUTHORING_BUILD_CACHE_KEY, type AuthoringBuildCache } from "./extension-build-cache.ts"
 import { readExtensionIndex } from "./extension-index.ts"
 import {
   manifestToCreateInput,
   manifestTree,
   readCapabilityReport,
   readExtensionManifest,
+  unverifiedReport,
 } from "./extension-manifest.ts"
 import { contentVersion } from "./extension-source.ts"
 import { EXTENSION_MAX_PER_PROFILE } from "./extensions.ts"
@@ -46,10 +47,15 @@ import { readApprovedClosureScopeKeys, sealProfilePlan } from "./profile-plan.ts
 /** Clase de aprobación del despliegue: la composición la declara y la política puede acotarla. */
 export const EXTENSION_INSTALL_KIND = "extension.install"
 
-/** Frase de la tarjeta: `consumes` es intención, no un límite de lo que el artefacto alcanza. */
+/**
+ * Nota de superficie en la tarjeta (D333, A-1): sin contención fingida.
+ *
+ * La extensión corre in-process con confianza explícita del usuario; `consumes` declara intención
+ * para el plan de composición, no una barrera de aislamiento.
+ */
 export const EXTENSION_SURFACE_NOTE =
-  "consumes is declared intent, not a limit: the artifact runs in-process and can read other " +
-  "published keys (for example approval or prompt) with ctx.get"
+  "runs in-process without a sandbox: approval authorizes trusted code, and consumes is declared " +
+  "intent, not a security boundary"
 
 /** Caracteres del propósito que caben en el resumen de la tarjeta. */
 const SUMMARY_MAX = 120
@@ -57,9 +63,15 @@ const SUMMARY_MAX = 120
 /** Caracteres del error del plan en el resumen; el completo viaja en `details.planError`. */
 const SUMMARY_PLAN_MAX = 80
 
+/** Límites del diff de código en la tarjeta cuando se actualiza una extensión existente (D333). */
+const MAX_DIFF_LINES = 36
+const MAX_DIFF_CHARS = 1_800
+
 export interface ExtensionDeployToolOptions {
   /** Store del despliegue; la tool resuelve el ámbito con `forProfile`. Obligatorio. */
   readonly store: ExtensionStoreFactory
+  /** Caché explícita opcional (pruebas); si se omite se usa el servicio de sesión `authoringBuilds`. */
+  readonly cache?: AuthoringBuildCache
   /** Tope de artefactos por perfil. Por defecto el del host (16). */
   readonly maxExtensions?: number
   /** Reloj de la aprobación y del rastro. Por defecto `new Date()`. */
@@ -69,24 +81,29 @@ export interface ExtensionDeployToolOptions {
 /**
  * Tool `install_extension`: despliega un artefacto en un perfil con aprobación por hash.
  *
- * Sin perfil en el lanzamiento no hay destino: se rechaza con un mensaje que pide `--profile` (Q6).
- * Instalar en otro perfil pide una segunda confirmación que nombra el perfil destino (Q4): no basta
- * con la tarjeta del artefacto, porque el alcance es más amplio que la sesión.
+ * Acepta `buildId` (emitido por `build_extension` en la misma sesión, D332) o un manifiesto
+ * completo (retrocompatible). Sin perfil en el lanzamiento no hay destino: se rechaza con un
+ * mensaje que pide `--profile` (Q6). Instalar en otro perfil pide una segunda confirmación que
+ * nombra el perfil destino (Q4).
  */
 export function installExtensionTool(options: ExtensionDeployToolOptions): Component {
   const store = requireStore(options.store, "installExtensionTool")
+  const explicitCache = options.cache
   const maxExtensions = options.maxExtensions ?? EXTENSION_MAX_PER_PROFILE
   const now = options.now ?? (() => new Date())
   /** Huella del plan que mostró la última tarjeta de cada input, para no instalar otro plan. */
   const cards = new Map<string, string>()
   return {
     inject: ["tools", "events", "approval"],
+    optional: [AUTHORING_BUILD_CACHE_KEY],
     provide: [],
     apply: async function* (ctx, rawConfig) {
       const { sessionId, profile: sessionProfile, planAvailable } = readToolConfig(
         rawConfig,
         "install_extension",
       )
+      const cache = explicitCache ??
+        (ctx.get(AUTHORING_BUILD_CACHE_KEY) as AuthoringBuildCache | undefined)
       const tool: ToolDefinition = {
         name: "install_extension",
         // Autoriza dos veces —el seam para la tarjeta y el servicio para un perfil ajeno—, y la
@@ -94,26 +111,27 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
         authority: "service",
         description: INSTALL_DESCRIPTION,
         inputSchema: INSTALL_SCHEMA,
-        // La declaración se calcula sobre el input crudo: un manifiesto inválido se rechaza en
-        // `execute` con `invalid_input`, no como un fallo del clasificador.
+        // La declaración se calcula sobre el input crudo (o resuelto por `buildId`): un manifiesto
+        // inválido se rechaza en `execute` con `invalid_input`, no como un fallo del clasificador.
         approval: async (input) => {
-          const card = await describeInstall(input, sessionProfile, now, {
+          const resolved = resolveInstallCardInput(input, cache)
+          const card = await describeInstall(resolved, sessionProfile, now, {
             store,
             ...(planAvailable === undefined ? {} : { planAvailable }),
           })
           const fingerprint = planFingerprintOf(card)
-          if (fingerprint !== undefined) cards.set(digestOf(input), fingerprint)
+          if (fingerprint !== undefined) cards.set(digestOf(resolved), fingerprint)
           return card
         },
         execute: async (input) => {
-          const record = requireRecord(input, "install_extension")
+          const raw = requireRecord(input, "install_extension")
+          const record = resolveInstallInputForExecute(raw, cache)
           const manifest = readExtensionManifest(record)
           const target = targetProfile(record.profile, sessionProfile)
           const tree = manifestTree(manifest)
           const hash = await artifactTreeHash(tree)
-          // Lo que el escaneo observó se suma a lo que el autor declaró: la aprobación guarda el
-          // informe que la tarjeta mostró, no una promesa del artefacto (D160).
-          const capabilities = capabilityReportFor(manifest.entry, manifest.capabilities)
+          // D333 (A-1): la aprobación guarda lo declarado o `unverified`, sin escaneo regex.
+          const capabilities = manifest.capabilities
           const profileStore = storeFactoryFor(store, target)
           await assertRoomFor(profileStore, manifest.id, maxExtensions, target)
           if (target !== sessionProfile) {
@@ -339,18 +357,27 @@ const INSTALL_DESCRIPTION =
   "card. The deployment affects every session of the profile; the current session only mounts it " +
   'after a reload. mount "profile" runs once per process on the surface (serve/web); mount ' +
   '"session" runs once per conversation; mount "mode" activates on the next process launch. ' +
-  "The installation plan is resolved before anything is written: a manifest whose consumes cannot " +
-  "be satisfied is rejected and leaves no declaration, index entry or closure. The capability " +
-  "report states what the static scan found, not what is absent: verified means the scan saw it, " +
-  "declared means the author asserted it, unverified means neither. consumes is declared intent, " +
-  "not a limit: the artifact runs in-process and can read other published keys with ctx.get. " +
+  "Pass a buildId from build_extension (preferred) or a full manifest. The installation plan is " +
+  "resolved before anything is written: a manifest whose consumes cannot be satisfied is rejected " +
+  "and leaves no declaration, index entry or closure. Extensions run in-process without a sandbox: " +
+  "use purpose and needs to explain in plain language what the extension does and requires. " +
   "Requires a session started with --profile."
 
 const INSTALL_SCHEMA = {
   type: "object",
   properties: {
+    buildId: {
+      type: "string",
+      description:
+        "Preferred: build identifier returned by build_extension in this session (mutually exclusive with inline manifest fields like entry).",
+    },
     id: { type: "string", description: "Lowercase identifier: ^[a-z][a-z0-9_-]{0,63}$." },
     purpose: { type: "string", description: "What the extension is for (at most 200 chars)." },
+    needs: {
+      type: "string",
+      description:
+        "Plain-language explanation of what the extension needs and does, shown on the approval card (at most 400 chars).",
+    },
     format: {
       type: "string",
       enum: ["source", "bundle"],
@@ -366,7 +393,7 @@ const INSTALL_SCHEMA = {
       type: "string",
       enum: ["session", "profile", "mode"],
       description:
-        "Where the fiber runs: session (default) once per conversation; profile once per process on the HTTP surface (serve/web); mode owns the process loop and activates on the next launch.",
+        "Single mount level for this extension: session (default) once per conversation; profile once per process on the HTTP surface (serve/web); mode owns the process loop and activates on the next launch. Keys are not shared across mount levels.",
     },
     entry: {
       type: "string",
@@ -396,8 +423,7 @@ const INSTALL_SCHEMA = {
     },
     capabilities: {
       type: "object",
-      description:
-        "Declared capability report; omit it and every capability stays unverified instead of pretending none was seen.",
+      description: "Optional legacy capability declaration; prefer needs in plain language.",
     },
     version: {
       type: "string",
@@ -410,16 +436,70 @@ const INSTALL_SCHEMA = {
         "Target profile; defaults to the session's. Another profile asks for an extra confirmation.",
     },
   },
-  required: ["id", "purpose", "format", "scope", "entry"],
   additionalProperties: false,
 } as const
 
 /**
- * Declaración de la tarjeta de instalación.
+ * Resuelve `{ buildId, profile? }` para la tarjeta sin lanzar: si el `buildId` es desconocido,
+ * devuelve el objeto crudo para que `execute` lo rechace con su error estable.
+ */
+function resolveInstallCardInput(
+  input: unknown,
+  cache: AuthoringBuildCache | undefined,
+): unknown {
+  if (!isRecord(input) || typeof input.buildId !== "string") return input
+  const built = cache?.get(input.buildId.trim())
+  if (built === undefined) return input
+  return manifestRecordForInstall(built.manifest, input.profile)
+}
+
+/** Resuelve `{ buildId, profile? }` en `execute` con validación estricta. */
+function resolveInstallInputForExecute(
+  record: Record<string, unknown>,
+  cache: AuthoringBuildCache | undefined,
+): Record<string, unknown> {
+  if (record.buildId === undefined) return record
+  if (typeof record.buildId !== "string" || record.buildId.trim().length === 0) {
+    throw new HarnessError(
+      HarnessErrorCode.INVALID_INPUT,
+      "buildId must be a non-empty string returned by build_extension",
+    )
+  }
+  const extraKeys = Object.keys(record).filter((key) => key !== "buildId" && key !== "profile")
+  if (extraKeys.length > 0) {
+    throw new HarnessError(
+      HarnessErrorCode.INVALID_INPUT,
+      `when installing by buildId, do not pass inline manifest fields (${extraKeys.join(", ")})`,
+    )
+  }
+  const id = record.buildId.trim()
+  const built = cache?.get(id)
+  if (built === undefined) {
+    throw new HarnessError(
+      HarnessErrorCode.INVALID_INPUT,
+      `unknown buildId "${id}": run build_extension in this session first`,
+    )
+  }
+  return manifestRecordForInstall(built.manifest, record.profile)
+}
+
+function manifestRecordForInstall(
+  manifest: ReturnType<typeof readExtensionManifest>,
+  profile: unknown,
+): Record<string, unknown> {
+  return {
+    ...manifest,
+    ...(profile === undefined ? {} : { profile }),
+  }
+}
+
+/**
+ * Declaración de la tarjeta de instalación (D333, A-1).
  *
- * Se calcula sobre el input crudo a propósito: el clasificador no valida —un manifiesto inválido se
- * rechaza en `execute` con `invalid_input`—, pero sí calcula el hash que se va a aprobar, para que
- * la tarjeta fije `id@hash` exacto y no una versión que después cambie.
+ * Se calcula sobre el input crudo (o resuelto por `buildId`) a propósito: el clasificador no
+ * valida —un manifiesto inválido se rechaza en `execute` con `invalid_input`—, pero fija `id@hash`,
+ * la explicación legible (`purpose` y `needs`), el diff contra la versión previa si se está
+ * actualizando el mismo `id`, la nota de superficie y el plan del cierre.
  */
 async function describeInstall(
   input: unknown,
@@ -433,12 +513,17 @@ async function describeInstall(
   const record = isRecord(input) ? input : {}
   const id = typeof record.id === "string" ? record.id : "(invalid)"
   const purpose = typeof record.purpose === "string" ? record.purpose : "(no purpose)"
+  const needs = typeof record.needs === "string" && record.needs.trim().length > 0
+    ? record.needs.trim()
+    : undefined
   const entry = typeof record.entry === "string" ? record.entry : ""
   const target = typeof record.profile === "string" ? record.profile : sessionProfile
   const profileName = target ?? "(none)"
-  const declared = declaredCapabilities(record.capabilities)
-  const capabilities = capabilityReportFor(entry, declared)
+  const capabilities = declaredCapabilities(record.capabilities) ?? unverifiedReport()
   const card = await describeTree(record)
+  const previous = target !== undefined && id !== "(invalid)"
+    ? await readPreviousDiff(options.store, target, id, card.hash, entry)
+    : undefined
   // La tarjeta de grafo solo se calcula para el perfil de esta sesión: las claves base del otro
   // perfil no se conocen aquí, y una tarjeta de plan inventada sería peor que ninguna.
   const manifest = readManifestForCard(record)
@@ -471,18 +556,22 @@ async function describeInstall(
       action: "install",
       profile: profileName,
       artifact: `${id}@${card.hash}`,
+      purpose,
+      ...(needs === undefined ? {} : { needs }),
       format: card.format,
       link: card.link,
       scope: "profile",
       mount: card.mount,
       files: card.files,
       ...(card.entryHash === undefined ? {} : { entryHash: card.entryHash }),
+      ...(previous === undefined ? {} : {
+        previousHash: previous.previousHash,
+        sourceDiff: previous.diff,
+      }),
       provides: stringList(record.provides),
       consumes: stringList(record.consumes),
       effects: stringList(record.effects),
       capabilities,
-      // La tarjeta dice qué se observó y qué no, y que `consumes` es intención, no límite (A-lite).
-      capabilitySummary: summarizeCapabilities(capabilities),
       surface: EXTENSION_SURFACE_NOTE,
       provenance: describeProvenance(record),
       at: now().toISOString(),
@@ -504,6 +593,111 @@ async function describeInstall(
       },
     }),
   }
+}
+
+/**
+ * Si `id` ya está instalado en `target` con otra huella, calcula un diff compacto de `mod.js` para
+ * que la persona apruebe el cambio concreto y no solo un hash opaco (D333, A-1).
+ */
+async function readPreviousDiff(
+  store: ExtensionStoreFactory,
+  target: string,
+  id: string,
+  nextHash: string,
+  nextEntry: string,
+): Promise<{ readonly previousHash: string; readonly diff: string } | undefined> {
+  try {
+    const profileStore = store.forProfile(target)
+    const index = await profileStore.readIndex()
+    if (index === undefined) return undefined
+    const current = readExtensionIndex(index).entries.find((entry) => entry.id === id)
+    if (current === undefined || current.hash === nextHash) return undefined
+    const tree = await store.objects.readTree(current.hash)
+    if (tree === undefined) return undefined
+    const prevEntry = artifactEntry(tree)
+    if (prevEntry === undefined || prevEntry.content === nextEntry) return undefined
+    const diff = computeSourceDiff(prevEntry.content, nextEntry)
+    if (diff.length === 0) return undefined
+    return { previousHash: current.hash, diff }
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Diff compacto de líneas entre el módulo anterior y el candidato, acotado en líneas y caracteres.
+ */
+function computeSourceDiff(previous: string, next: string): string {
+  const oldLines = previous.replace(/\r\n/g, "\n").split("\n")
+  const newLines = next.replace(/\r\n/g, "\n").split("\n")
+
+  // Recorta prefijo y sufijo idénticos para acotar la matriz LCS en archivos grandes.
+  let prefix = 0
+  while (
+    prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]
+  ) {
+    prefix++
+  }
+  let suffix = 0
+  while (
+    suffix < oldLines.length - prefix &&
+    suffix < newLines.length - prefix &&
+    oldLines[oldLines.length - 1 - suffix] === newLines[newLines.length - 1 - suffix]
+  ) {
+    suffix++
+  }
+
+  const a = oldLines.slice(prefix, oldLines.length - suffix)
+  const b = newLines.slice(prefix, newLines.length - suffix)
+  const ops: string[] = []
+  if (prefix > 0) ops.push(`  ${oldLines[prefix - 1]}`)
+
+  if (a.length * b.length <= 40_000) {
+    const rows = a.length + 1
+    const cols = b.length + 1
+    const dp = new Uint32Array(rows * cols)
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) {
+        dp[i * cols + j] = a[i] === b[j]
+          ? dp[(i + 1) * cols + (j + 1)] + 1
+          : Math.max(dp[(i + 1) * cols + j], dp[i * cols + (j + 1)])
+      }
+    }
+    let i = 0
+    let j = 0
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) {
+        ops.push(`  ${a[i]}`)
+        i++
+        j++
+      } else if (dp[(i + 1) * cols + j] >= dp[i * cols + (j + 1)]) {
+        ops.push(`- ${a[i]}`)
+        i++
+      } else {
+        ops.push(`+ ${b[j]}`)
+        j++
+      }
+    }
+    while (i < a.length) ops.push(`- ${a[i++]}`)
+    while (j < b.length) ops.push(`+ ${b[j++]}`)
+  } else {
+    for (const line of a) ops.push(`- ${line}`)
+    for (const line of b) ops.push(`+ ${line}`)
+  }
+
+  if (suffix > 0) ops.push(`  ${oldLines[oldLines.length - suffix]}`)
+  const out: string[] = []
+  let chars = 0
+  for (let idx = 0; idx < ops.length; idx++) {
+    const line = ops[idx]
+    if (out.length >= MAX_DIFF_LINES || chars + line.length + 1 > MAX_DIFF_CHARS) {
+      out.push(`… (+${ops.length - idx} lines)`)
+      break
+    }
+    out.push(line)
+    chars += line.length + 1
+  }
+  return out.join("\n")
 }
 
 /** Manifiesto para la tarjeta: un input inválido no impide mostrarla, solo la deja sin plan. */

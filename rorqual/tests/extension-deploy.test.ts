@@ -702,11 +702,11 @@ Deno.test("la tarjeta muestra el error del plan aunque no haya plan (C4)", async
     assertEquals(details.plan, undefined)
     // El resumen lo dice sin obligar a abrir el detalle, y el detalle legible no lo sepulta.
     assert(card.summary.includes("plan does not resolve"))
-    assertEquals(typeof details.capabilitySummary, "string")
-    assert(String(details.capabilitySummary).includes("fs: false (unverified)"))
+    // D333 (A-1): la tarjeta no incluye resumen regex de capacidades y aclara que corre sin sandbox.
+    assertEquals(details.capabilitySummary, undefined)
     assertEquals(typeof details.surface, "string")
-    assert(String(details.surface).includes("ctx.get"))
-    assert(String(details.surface).includes("approval"))
+    assert(String(details.surface).includes("without a sandbox"))
+    assert(String(details.surface).includes("not a security boundary"))
   } finally {
     await mounted.ctx.fiber.dispose()
   }
@@ -1118,20 +1118,24 @@ Deno.test("build_extension devuelve un manifiesto que install_extension acepta",
     const built = await mounted.session.tools.execute("build_extension", {
       id: "line_count",
       purpose: "Cuenta líneas del workspace",
+      needs: "Solo agrega una herramienta en memoria; no accede a archivos ni red.",
       entry: SOURCE,
     }) as {
       readonly manifest: Record<string, unknown>
       readonly hash: string
       readonly builtWith: string
-      readonly capabilities: Record<string, { readonly state: string }>
     }
     assertEquals(built.manifest.format, "bundle")
     assertEquals(built.manifest.scope, "profile")
     assertEquals(built.manifest.builtWith, STATIC_BUILDER)
+    assertEquals(
+      built.manifest.needs,
+      "Solo agrega una herramienta en memoria; no accede a archivos ni red.",
+    )
     assertEquals(built.manifest.provenance, { kind: "built", inputs: ["line_count.js"] })
     assertEquals(built.builtWith, STATIC_BUILDER)
-    // El escaneo no vio red, y una ausencia no es una observación: queda `unverified` (A1).
-    assertEquals(built.capabilities.network?.state, "unverified")
+    const builtCaps = built.manifest.capabilities as Record<string, { readonly state: string }>
+    assertEquals(builtCaps.network?.state, "unverified")
 
     const installed = await mounted.session.tools.execute(
       "install_extension",
@@ -1145,9 +1149,90 @@ Deno.test("build_extension devuelve un manifiesto que install_extension acepta",
     )?.content
     assertEquals(written, built.manifest.entry)
     assertEquals(store.recordLines("dev")[0]?.hash, built.hash)
-    // La aprobación durable guarda el informe que el escaneo observó.
+    // La aprobación durable guarda el informe sin escaneo regex.
     assertEquals(store.approvals[0]?.hash, built.hash)
     assertEquals(store.approvals[0]?.capabilities.network.state, "unverified")
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el diagnóstico de cierre nombra el límite de nivel único entre ámbitos (B)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  store.declarations.set(
+    "dev",
+    `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+  )
+  const mounted = await mount({
+    store,
+    profile: "dev",
+    planAvailable: { session: ["tools"], profile: ["http"], mode: [] },
+  })
+  try {
+    const tool = mounted.session.tools.definitions().find((entry) =>
+      entry.name === "install_extension"
+    )
+    assert(tool?.approval !== undefined)
+    const card = await tool.approval(manifest({ mount: "session", consumes: ["http"] }))
+    assert(card !== undefined)
+    const details = card.details as Record<string, unknown>
+    const planError = String(details.planError ?? "")
+    assert(planError.includes('available only in mount "profile", not "session"'))
+    assert(planError.includes("single mount level"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la tarjeta de actualización incluye needs en lenguaje natural y sourceDiff (D333, A-1)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev", policy: () => "allow" })
+  try {
+    const v1 = [
+      "export const component = {",
+      "  inject: [],",
+      "  provide: [],",
+      "  apply: async function* () {",
+      '    const label = "v1"',
+      "  },",
+      "}",
+      "",
+    ].join("\n")
+    const v2 = [
+      "export const component = {",
+      "  inject: [],",
+      "  provide: [],",
+      "  apply: async function* () {",
+      '    const label = "v2"',
+      "  },",
+      "}",
+      "",
+    ].join("\n")
+
+    const first = await mounted.session.tools.execute(
+      "install_extension",
+      manifest({
+        entry: v1,
+        needs: "Versión inicial sin efectos externos.",
+      }),
+    ) as { readonly hash: string }
+
+    const tool = mounted.session.tools.definitions().find((entry) =>
+      entry.name === "install_extension"
+    )
+    assert(tool?.approval !== undefined)
+    const card = await tool.approval(manifest({
+      entry: v2,
+      needs: "Actualiza la etiqueta devuelta de v1 a v2.",
+    }))
+    assert(card !== undefined)
+    const details = card.details as Record<string, unknown>
+    assertEquals(details.needs, "Actualiza la etiqueta devuelta de v1 a v2.")
+    assertEquals(details.previousHash, first.hash)
+    assertEquals(details.capabilitySummary, undefined)
+    const diff = String(details.sourceDiff ?? "")
+    assert(diff.includes('-     const label = "v1"'))
+    assert(diff.includes('+     const label = "v2"'))
   } finally {
     await mounted.ctx.fiber.dispose()
   }

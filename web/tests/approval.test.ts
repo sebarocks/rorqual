@@ -70,3 +70,18 @@ Deno.test("approval: el resumen de plan se acota", () => {
   assertEquals(text.length > 40, true)
   assertEquals(text.includes("caracteres más"), true)
 })
+
+Deno.test("approval: muestra needs en lenguaje natural, superficie y diff de código (D333)", () => {
+  const text = formatPlanDetails({
+    plan,
+    needs: "Lee archivos del workspace para contar líneas; no usa red.",
+    surface: "runs in-process without a sandbox",
+    sourceDiff: "- const v = 1\n+ const v = 2",
+  }, 800)
+  assertEquals(
+    text.includes("necesita: Lee archivos del workspace para contar líneas; no usa red."),
+    true,
+  )
+  assertEquals(text.includes("superficie: runs in-process without a sandbox"), true)
+  assertEquals(text.includes("cambios:\n- const v = 1\n+ const v = 2"), true)
+})

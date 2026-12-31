@@ -3805,3 +3805,86 @@ Decisiones: D331.
 - **Validación.** 7 pruebas de regresión nuevas en `rorqual/tests/compaction.test.ts` (verificadas
   primero en rojo), `deno fmt --check`, `deno lint` y `deno task verify` en 0 (Deno, Node y Bun).
   Sin cambios en `deuda.md` (`P12` sigue abierta).
+
+## Reescritura clara de `dev-docs/mejoras/extensiones-en-escala.md`
+
+- Se reescribe [`dev-docs/archive/extensiones-en-escala.md`](archive/extensiones-en-escala.md) en
+  lenguaje conciso y llano, añadiendo un glosario (§7), actualizando el estado real de **C** y
+  **A-lite** (ya cerrados en `archive/plan-extensiones-0.1.0.md`) y conservando la numeración de
+  secciones (`§2`–`§6`) enlazada desde otras notas.
+- Se registra la postura de trabajo en estudio (sin crear `D` ni tocar código ni `CHANGELOG.md`):
+  en **A**, eliminar la zona gris del regex eligiendo entre contención real o confianza explícita
+  con explicación en lenguaje natural (estilo DSH); en **B**, mantener un solo nivel por extensión y
+  evaluar reemplazar `session` a mediano plazo con PTC, skills y tools temporales; en **D**,
+  adoptar flujo basado en archivos sobre el puerto portable `ctx.fs` (`editar` → `build` → `try` →
+  `aprobar` → `install` por `buildId`); y en **§6**, documentar a grandes rasgos las dos opciones
+  de implementación de paquetes con lockfile detrás de `BuilderPort`.
+- **Validación.** Chequeo de enlaces en `extensiones-en-escala.md` (0 enlaces rotos) y revisión de
+  claridad.
+
+## Separación de paquetes de extensiones y actualización documental (A, B, D y §6)
+
+- Se extrae la propuesta de paquetes de
+  [`extensiones-en-escala.md`](archive/extensiones-en-escala.md) §6 a su propio documento
+  [`dev-docs/mejoras/paquetes-extensiones.md`](mejoras/paquetes-extensiones.md), con las reglas
+  base, comparativa detallada entre **Opción A (bundle autocontenido + lockfile)** y **Opción B
+  (dependencias separadas en el store con `link: "resolved"`)**, preguntas abiertas `PK1–PK5` y
+  glosario.
+- Se actualizan [`dev-docs/README.md`](README.md) (índice), [`dev-docs/deuda.md`](deuda.md) (`P19`
+  enlazada a `mejoras/paquetes-extensiones.md`),
+  [`dev-docs/archive/extensiones-en-escala.md`](archive/extensiones-en-escala.md) (direcciones
+  acordadas para A, B y D y referencia a `paquetes-extensiones.md`),
+  [`dev-docs/modelo-extensiones.md`](modelo-extensiones.md) (límite explícito de nivel único por
+  extensión y rol futuro de `mount: "session"` frente a PTC/skills/tools temporales) y
+  [`dev-docs/mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md) (enlaces actualizados). Sin
+  cambios de código, `D` ni `CHANGELOG.md`.
+- **Validación.** Chequeo de enlaces e índice en documentos vivos (0 enlaces rotos, 0 archivos sin
+  indexar).
+
+## Extensiones en escala: ejes B, D y A-1 (D332, D333)
+
+Decisiones: D332, D333. Deuda: `P59` retirada en [`dev-docs/deuda.md`](deuda.md).
+
+- **Eje B (diagnóstico de nivel único).** `verifyScopes` en `rorqual/src/capabilities/closure.ts`
+  identifica cuándo una clave faltante en `consumes` existe en otro ámbito de montaje (`session`,
+  `profile` o `mode`), informando el ámbito donde vive y la regla de un solo nivel por extensión.
+- **Eje D (`D332`, autoría por archivos y `try_extension`).**
+  - Nuevo caché por sesión `AuthoringBuildCache` en
+    `rorqual/src/capabilities/extension-build-cache.ts` (tope FIFO de 32 entradas, limpieza en
+    `dispose`) montado por sesión en `creatorComposition` (`rorqual/src/composition.ts`).
+  - `build_extension` (`rorqual/src/capabilities/extension-authoring.ts`) acepta `entryPath` y
+    `filePaths` vía `ctx.fs` opcional además del modo `entry` inline, registra el manifiesto en el
+    caché de la sesión y devuelve `buildId` (omitiendo el blob completo en modo archivo salvo
+    `includeManifest: true`).
+  - Nueva tool `try_extension` (`rorqual/src/capabilities/extension-try.ts`, montada en
+    `creatorComposition`) que ejecuta un ensayo en un árbol Stroma desechable usando import `data:`
+    ESM portable (sin permisos de disco ni APIs de host), con `approval` cerrado, `fs` en solo
+    lectura, `ctx.artifact`, `ctx.log` acotado, timeout configurable y `dispose()` garantizado.
+  - `install_extension` (`rorqual/src/capabilities/extension-tools.ts`) acepta `{ buildId, profile? }`
+    y rechaza mezclar `buildId` con campos inline.
+- **Eje A-1 (`D333`, aprobación sin regex y retiro de `P59`).**
+  - `ExtensionManifest` incorpora `needs` opcional (validado en `extension-manifest.ts` hasta 400
+    caracteres).
+  - La tarjeta de aprobación y el despliegue dejan de ejecutar escaneo regex de capacidades
+    (`analyzeSource`, `mergeCapabilityReports`, `summarizeCapabilities` y `capabilityReportFor`
+    quedan `@deprecated` en `extension-build.ts` por `D326`), muestran `needs`, la nota explícita de
+    ejecución in-process sin sandbox (`EXTENSION_SURFACE_NOTE`) y un `sourceDiff` acotado contra la
+    versión instalada cuando se actualiza un `id` existente.
+  - Presentación actualizada en `rorqual/src/presenter.ts`, `web/ui/lib/approval.js` (con
+    `deno task generate:web` regenerado) y `launcher/src/modes/profile.ts`.
+  - `maskNonCode` en `rorqual/src/capabilities/extension-source.ts` enmascara literales regex
+    (`/(?:)/`) respetando divisiones reales para evitar falsos positivos en `checkSource`.
+- **Documentación y archivo.** Actualizados [`dev-docs/decisiones.md`](decisiones.md) (`D332`–`D333`),
+  [`dev-docs/deuda.md`](deuda.md) (`P59` retirada),
+  [`docs/capacidades.md`](../docs/capacidades.md) y [`dev-docs/README.md`](README.md). Se archiva
+  [`dev-docs/archive/extensiones-en-escala.md`](archive/extensiones-en-escala.md) con banner
+  histórico al quedar cerrados los ejes A–D y separado §6 en `mejoras/paquetes-extensiones.md`,
+  actualizando sus enlaces entrantes en documentos vivos. Sin cambios en `CHANGELOG.md`.
+- **Validación.** Pruebas nuevas en `rorqual/tests/extension-try.test.ts` (4),
+  `rorqual/tests/extension-deploy.test.ts` (+2) y `web/tests/approval.test.ts` (+1). Sonda
+  adversarial de 7 comprobaciones sobre `creatorComposition`, `denoFileSystem` y
+  `denoExtensionStore` reales (path traversal `../outside.js`, bloqueo de escritura/borrado/patch y
+  `approval` en `try_extension`, aborto por timeout con `dispose`, aislamiento de `buildId` entre
+  sesiones, rechazo de manipulación `{ buildId, entry }` tras aprobación, bordes regex/división en
+  `checkSource` y truncamiento de `sourceDiff` en 120 líneas): 7/7 en verde. `deno task verify` con
+  código de salida **0** (Deno, Node y Bun; `check`, `check:no-host` y `check:version` en 0).

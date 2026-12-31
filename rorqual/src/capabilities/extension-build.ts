@@ -35,7 +35,7 @@ import {
   maskNonCode,
   readSource,
 } from "./extension-source.ts"
-import { EXTENSION_BUNDLE_MAX_BYTES } from "./extension-manifest.ts"
+import { EXTENSION_BUNDLE_MAX_BYTES, unverifiedReport } from "./extension-manifest.ts"
 
 /**
  * Identidad del builder de referencia: herramienta y versión.
@@ -56,13 +56,10 @@ function unknown<T>(value: T): CapabilityValue<T> {
 }
 
 /**
- * Analiza el bundle y devuelve lo que el escaneo **encontró**.
+ * @deprecated Retirado del flujo de aprobación en D333 (A-1): el escaneo por expresiones regulares
+ * no constituye contención real y se conserva temporalmente por compatibilidad `0.MINOR`.
  *
- * Una ausencia no es una observación: `fs: false` significa «no se vio `ctx.fs`», no «no usa el
- * sistema de archivos». Por eso los negativos quedan `unverified` y la tarjeta no promete ausencia.
- * El escaneo de identificadores se hace sobre el código con comentarios y cadenas enmascarados: una
- * descripción que mencione «fetch» no declara red. Los nombres de hook, en cambio, viven en cadenas,
- * así que se leen del texto original con una expresión que fija su forma literal.
+ * Analiza el bundle y devuelve lo que el escaneo **encontró**.
  */
 export function analyzeSource(source: string): CapabilityReport {
   const code = maskNonCode(source)
@@ -90,11 +87,8 @@ export function analyzeSource(source: string): CapabilityReport {
 }
 
 /**
- * Fusiona lo declarado por el autor con lo observado por el builder (D160).
- *
- * Lo observado manda: si el escaneo vio `fetch`, la tarjeta dice `verified` aunque el autor no lo
- * declarara. Lo declarado solo rellena lo que el escaneo no pudo determinar, y entonces el estado es
- * `declared`: es una afirmación del autor, no una observación.
+ * @deprecated Retirado del flujo de aprobación en D333 (A-1); conservado temporalmente por
+ * compatibilidad `0.MINOR`.
  */
 export function mergeCapabilityReports(
   declared: CapabilityReport,
@@ -120,10 +114,8 @@ function mergeValue<T>(
 }
 
 /**
- * Línea legible con el informe completo que muestra la tarjeta y guarda la aprobación.
- *
- * Cada campo lleva su valor y su estado; una ausencia dice `unverified`, porque el escaneo no la vio
- * y la tarjeta no puede afirmarla.
+ * @deprecated Retirado de las tarjetas nuevas en D333 (A-1); conservado temporalmente por
+ * compatibilidad `0.MINOR`.
  */
 export function summarizeCapabilities(report: CapabilityReport): string {
   return [
@@ -137,11 +129,8 @@ export function summarizeCapabilities(report: CapabilityReport): string {
 }
 
 /**
- * Informe que acompaña a una tarjeta y a la aprobación durable: lo observado, completado con lo
- * declarado.
- *
- * Es el mismo por los dos canales de instalación (la tool del agente y `profile --install`) para que
- * la aprobación no dependa de por dónde entró el manifiesto (D160).
+ * @deprecated Retirado del flujo de aprobación en D333 (A-1); conservado temporalmente por
+ * compatibilidad `0.MINOR`.
  */
 export function capabilityReportFor(
   entry: string,
@@ -158,7 +147,8 @@ export function capabilityReportFor(
  * un módulo autocontenido. Los `files` del autor son los demás archivos del árbol y se validan con
  * el mismo lector que la instalación: el builder no acepta un asset que el montaje rechazaría. Con
  * `link: "inline"` no hay especificadores que resolver, así que `externals` se rechaza en vez de
- * ignorarse (D222).
+ * ignorarse (D222). Desde D333 (A-1) no ejecuta análisis regex de capacidades y devuelve
+ * `unverifiedReport()`.
  */
 export const staticBuilder: BuilderPort = {
   async build(input: BuildInput): Promise<BuildOutput> {
@@ -193,7 +183,7 @@ export const staticBuilder: BuilderPort = {
       entryHash,
       sourceHash,
       builtWith: STATIC_BUILDER,
-      capabilities: analyzeSource(bundle),
+      capabilities: unverifiedReport(),
     })
   },
 }

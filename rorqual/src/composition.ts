@@ -16,7 +16,9 @@ import { approvalComponent } from "./capabilities/approval.ts"
 import { environmentContextComponent, type EnvironmentOptions } from "./capabilities/environment.ts"
 import { staticBuilder } from "./capabilities/extension-build.ts"
 import { authoringTools } from "./capabilities/extension-authoring.ts"
+import { authoringBuildCacheComponent } from "./capabilities/extension-build-cache.ts"
 import { extensionHostComponent } from "./capabilities/extensions.ts"
+import { tryExtensionTool } from "./capabilities/extension-try.ts"
 import {
   installExtensionTool,
   listExtensionsTool,
@@ -760,6 +762,7 @@ function sessionEntry(
           // ordinaria (Q3 del plan de M16). Instalar, retirar y construir son del Creator (M16.4).
           sessionNode("list-extensions", listExtensionsTool()),
           ...(extra.authoring === undefined ? [] : [
+            sessionNode("authoring-builds", authoringBuildCacheComponent()),
             sessionNode(
               "install-extension",
               installExtensionTool({ store: options.extensionStore }),
@@ -769,6 +772,7 @@ function sessionEntry(
               removeExtensionTool({ store: options.extensionStore }),
             ),
             sessionNode("authoring", authoringTools({ builder: extra.authoring })),
+            sessionNode("try-extension", tryExtensionTool()),
           ]),
         )
       }
