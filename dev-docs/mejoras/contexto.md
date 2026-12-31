@@ -23,6 +23,13 @@ cabe en una entrega con tests y documentación; **mediana** es una fase corta co
 El scoping por agente que P12 también listaba **ya está cerrado** por M11 (D193–D200): el subagente
 tiene su propia sesión y su sección de ámbito. No es una pieza abierta y no aparece aquí.
 
+Además, **D331** corrigió el cálculo y el corte de la compactación existente: `selectCompactionCut`
+opera solo sobre el tramo posterior a la última compactación (sin cortes no-op), permite cortar en
+fronteras seguras `assistant` dentro de turnos largos con herramientas, acota el presupuesto del
+sumarizador (`MAX_TOOL_CALL_INPUT_CHARS`, `MAX_MESSAGE_CHARS` y `maxChars`) y `contextOf` descarta
+el `usage` pre-compactación para que el medidor refleje el tamaño real tras compactar. Las diez
+piezas de este menú siguen siendo el trabajo abierto de **P12**.
+
 ## 1. Índice de piezas
 
 | Pieza                              | Qué compra                                      | Coste   |
@@ -43,9 +50,11 @@ tiene su propia sesión y su sección de ámbito. No es una pieza abierta y no a
 **El hueco.** Rorqual no recorta resultados antiguos: el texto completo se queda en el mensaje y
 nada lo sustituye después. Los límites están en la producción —64 KiB en `shell`, 64 KiB en MCP y 1
 MiB en `web`—, de modo que un solo resultado puede rondar los 16 000 tokens y dos llenan la cola
-reciente de 20 k. El único recorte ocurre al resumir: `MAX_TOOL_RESULT_CHARS = 2000` en
-[`compaction.ts`](../../rorqual/src/compaction.ts#L96-L107), y solo para el modelo que resume. La
-compactación, por tanto, paga el contexto entero antes de reducirlo.
+reciente de 20 k. El único recorte ocurre al resumir (`MAX_TOOL_RESULT_CHARS = 2000`,
+`MAX_TOOL_CALL_INPUT_CHARS = 2000` y `MAX_MESSAGE_CHARS = 16_000` en
+[`compaction.ts`](../../rorqual/src/compaction.ts#L154-L161)), y solo para el modelo que resume
+(**D331**). El contexto vivo enviado al modelo principal y la compactación siguen recibiendo los
+resultados completos hasta que se compacta.
 
 **En otros sistemas.**
 

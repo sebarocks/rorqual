@@ -34,7 +34,14 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   **P43**, con el diseño de D258.
 - `web` pide **aprobación por llamada** (`web.fetch`/`web.mutate`) y revalida redirects; una
   allowlist opcional acota hosts. La red no está contenida por los modos: un host alcanzable sigue
-  siendo alcanzable.
+  siendo alcanzable. La búsqueda web (`web_search`, **D327–D329**) opera en cascada —adaptadores
+  propios de nivel 1 (Brave, Tavily, SearXNG) sobre `WebFetchPort` o respaldo nativo de nivel 2 en
+  dialectos oficiales de `@rorqual/providers`— bajo la clase `web.search` de `approval`: a diferencia
+  del resto de clases, nace con postura `"allow"` por defecto en las composiciones con capacidades
+  (endurecible a `"ask"` o `"deny"` en `approval.policy`). Los adaptadores de nivel 1 desactivan
+  redirects automáticos (para no filtrar credenciales), guardan secretos en `credentials.json` (no
+  en `web-search.json`) y proyectan los resultados delimitados como datos externos no confiables
+  (`<web_search_results untrusted="true">`).
 - `approval` decide por clase de operación, falla cerrado y desde M4a audita cada solicitud; desde
   M4b recuerda decisiones como reglas por operación exacta. Ninguna de las dos aísla.
 - **El modo automático de aprobación (D309) es una decisión de despliegue, no un permiso nuevo.**
@@ -45,7 +52,10 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   Un despliegue que no quiera el silencio lo desactiva con `"auto": false`.
 - Los **artefactos de extensión corren in-process** y no están sujetos al modo (§14 del modelo). Una
   extensión maliciosa tiene los permisos del proceso; la aprobación es la barrera y es una barrera
-  de decisión, no de ejecución.
+  de decisión, no de ejecución. Desde **D333**, la tarjeta retira el antiguo escaneo regex de
+  capacidades (que no ofrecía contención real) y presenta en su lugar una explicación en lenguaje
+  natural (`purpose`/`needs`), un diff compacto (`sourceDiff`) al actualizar un `id` existente y el
+  aviso explícito de ejecución sin sandbox; el aislamiento técnico real queda en **P28**.
 - **Las skills son texto inerte** (M24): descubrir una skill no ejecuta nada y cargarla sólo lee un
   archivo. No se aprueban al descubrirlas —igual que `AGENTS.md`— y `allowed-tools` no exime de
   aprobación: los efectos que una skill ordene pasan por las puertas de siempre. Lo que sí puede
@@ -207,20 +217,22 @@ cambia lo que este documento promete.
 - Un reporte visible en `GET /sessions/:id`, en el alta y en la CLI.
 - `read-only` sin procesos en `shell` y sin escritura en `fs`: la interpretación conservadora de un
   modo que no se puede aplicar.
-- Un sandbox de procesos en Linux (`bwrap`) para `workspace-write`: el host lo prueba al arrancar,
-  falla cerrado sin backend y publica el veredicto en `--show`.
+- Un sandbox de procesos en Linux (`bwrap`, grado `full`) y en Windows 11 24H2+ (Microsoft MXC,
+  **D321**, grado `partial`) para `workspace-write`: el host lo prueba al arrancar, falla cerrado
+  sin backend y publica el veredicto en `--show`.
 - La postura escrita y la receta de contenedor.
 
 **No hace:**
 
-- Seatbelt (macOS, **P40**), Landlock (**P38**) ni un backend Docker (Q4). El sandbox nativo de
+- Seatbelt (macOS, **P40**), Landlock (**P38**) ni un backend Docker (**P39**). El sandbox nativo de
   Windows 11 24H2+ (**P37**) quedó cerrado con Microsoft MXC (**D321**; ver
   [`windows.md`](windows.md)).
 - Contención de red por host o destino (**P35**).
-- Contención de artefactos in-process (D216).
+- Contención de artefactos in-process (D216, **P28**).
 - Aplicar el modo a la red, los artefactos in-process o los servidores MCP: el modo lo aplican `fs`
-  y —en Linux— el sandbox de `shell`. El modo se registra en la cabecera v1 (D124) y se revalida al
-  abrir; un modo sin backend falla cerrado, pero eso no lo convierte en una jaula.
+  y —en Linux y Windows 11 24H2+— el sandbox de `shell`. El modo se registra en la cabecera v1
+  (D124) y se revalida al abrir; un modo sin backend falla cerrado, pero eso no lo convierte en una
+  jaula.
 
 **Dos capas que no son la misma.** El permiso del runtime (`--allow-read`, `--allow-write`,
 `--allow-run`) acota el **proceso del harness**; las raíces de `fs`, el `cwd` de `shell` y la
@@ -275,7 +287,8 @@ permitido pero el backend no lo aplica, el alta sigue fallando cerrada.
 
 ## 7. Deuda abierta relacionada
 
-La deuda de esta área vive en el registro único [`deuda.md`](deuda.md): **P35** (red), **P36**
-(lecturas), **P40** (macOS), **P43** (`fs` confinado), **P44** (DACL y symlinks), **P46**
-(`shell`/`web`) y **P62** (allowlist de los arneses). Allí están la severidad, el dueño, el release
-objetivo y la condición de cierre; este documento conserva la postura y el contexto.
+La deuda de esta área vive en el registro único [`deuda.md`](deuda.md): **P28** (contención
+in-process), **P35** (red), **P36** (lecturas), **P39** (backend de contenedor), **P40** (macOS),
+**P43** (`fs` confinado), **P44** (DACL y symlinks), **P46** (`shell`/`web`) y **P62** (allowlist de
+los arneses). Allí están la severidad, el dueño, el release objetivo y la condición de cierre; este
+documento conserva la postura y el contexto.

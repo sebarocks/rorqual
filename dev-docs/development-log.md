@@ -3911,3 +3911,29 @@ Decisiones: D332, D333. Deuda: `P59` retirada en [`dev-docs/deuda.md`](deuda.md)
   cerrada en [`deuda.md`](deuda.md).
 - **Validación.** `deno task verify:ci` en 0, `deno fmt --check` y `deno lint`; YAML del workflow
   parseado.
+
+## Sincronización documental tras `D327`–`D333` y `P65`
+
+- **[`modelo-extensiones.md`](modelo-extensiones.md).** Se actualizan el encabezado, §9, §13 y el
+  Apéndice B para reflejar el flujo por archivos sobre `ctx.fs`, `buildId`, `try_extension` y el
+  diagnóstico de nivel único (`D332`), así como el retiro del análisis regex de capacidades (`D160`)
+  en favor de la tarjeta en lenguaje natural (`needs`), `sourceDiff` en actualizaciones y aviso
+  explícito in-process (`D333`), dejando citadas las deudas vigentes `P19` y `P58`.
+- **[`confianza.md`](confianza.md).** Se añaden en §2 la postura de `web_search` / `web.search`
+  (`D327`–`D329`) y el retiro del escaneo regex en extensiones (`D333`), y se alinean §5 y §7 con
+  Windows 11 24H2+ MXC (`D321`) y las deudas `P28`/`P39`.
+- **[`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md).** Se alinea el diagnóstico y la
+  propuesta (§0, §1, §3.7–§3.9, §4, §5.1 y §8) al flujo vigente de `D332`–`D333`, distinguiendo lo
+  que el harness ya implementa de lo que el literal de `examples/authoring-open-smoke.ts` aún no
+  cubre.
+- **[`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md).** Se sincroniza la hoja de
+  ruta (§0, §2–§3, §4.5–§4.6, §6–§9) con el cierre de `D319`, `D320`, `D330`, `D332` (núcleo de
+  `E7`) y `D333` (camino A-1, redefiniendo `E4`), y con el desglose de paquetes `P19` en
+  [`mejoras/paquetes-extensiones.md`](mejoras/paquetes-extensiones.md).
+- **[`mejoras/contexto.md`](mejoras/contexto.md).** Se registra el cierre de `D331` en §0 y se
+  actualizan las constantes y el enlace de `rorqual/src/compaction.ts` en §2, manteniendo abiertas
+  las diez piezas del menú `P12`.
+- **[`README.md`](../README.md).** Se añade `deno task verify:ci` (`P65`) en la sección de
+  desarrollo. Sin nueva `D`, sin cambios de código ni en `CHANGELOG.md`.
+- **Validación.** Chequeo de enlaces en los documentos actualizados y en esta entrada (0 enlaces
+  rotos) y `git diff --check` limpio.

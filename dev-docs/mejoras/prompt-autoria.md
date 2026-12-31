@@ -2,8 +2,8 @@
 
 | Campo        | Valor                                                                                                                                                                                                             |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Smokes de autoría (etapas 31–32). La guía que lee el modelo es un literal de [`authoring-open-smoke.ts`](../../examples/authoring-open-smoke.ts#L13-L38)                                                          |
-| Estado       | **Propuesta no comprometida.** No hay plan aprobado ni `D`; no se implementa ahora                                                                                                                                |
+| Origen       | Smokes de autoría (etapas 31–32). La guía que lee el modelo sigue siendo un literal de [`authoring-open-smoke.ts`](../../examples/authoring-open-smoke.ts#L13-L42)                                               |
+| Estado       | **Propuesta no comprometida.** No hay plan aprobado ni `D`; no se implementa ahora. Actualizada a `D332`–`D333` (flujo por archivos, `try_extension` y tarjeta A-1 sin regex)                                    |
 | Ámbito       | El documento que lee el modelo cuando escribe una extensión: contrato, catálogo de claves y hooks, montajes, límites, ejemplos, ciclo de despliegue y diagnóstico                                                 |
 | Verificación | Propuesta: prueba de documento que construye y monta los ejemplos, y tarea de `check` que compara las listas con el código                                                                                        |
 | Relación     | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13, [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md), [`smoke-tests.md`](../smoke-tests.md), [`docs/uso.md`](../../docs/uso.md) |
@@ -11,16 +11,18 @@
 ## 0. Cómo leerlo
 
 Esta nota propone **un documento**, no un SDK ni un runtime. El objeto es el `AUTHORING.md` que el
-modelo lee antes de escribir una extensión: hoy son 26 líneas de array dentro de un smoke, con un
-bullet falso y sin catálogo. El recorrido de los smokes funciona; lo que no escala es lo que se le
-cuenta al autor.
+modelo lee antes de escribir una extensión: hoy sigue siendo un literal corto dentro de un smoke,
+con un bullet falso, sin catálogo y todavía sin reflejar el flujo nuevo de `D332` (`entryPath`,
+`buildId`, `try_extension`) ni `needs` (`D333`). El recorrido de los smokes funciona; lo que no
+escala es lo que se le cuenta al autor.
 
 La propuesta tiene tres partes: **qué debe contener** (§3), **cómo se mantiene verdadero** (§4) y
 **qué debe decir del builder y de los límites** (§5). El resto sitúa el problema y la medición.
 
 ## 1. El problema
 
-El texto vigente es este:
+El literal vigente del smoke contiene todavía estas instrucciones (junto con el aviso de `consumes`
+y plan resoluble):
 
 ```markdown
 - `inject` debe incluir `tools` si el componente registra una tool.
@@ -34,27 +36,31 @@ El texto vigente es este:
 Cinco problemas concretos:
 
 1. **Es un literal de un smoke.** No se publica con el producto, no vive en `docs/`, no se versiona
-   con el contrato y no hay nada que detecte que diverge. El
-   [README de ejemplos](../../examples/README.md) y [`docs/uso.md`](../../docs/uso.md) tienen más
-   información, pero no son lo que el modelo lee.
-2. **Un bullet es falso en las dos direcciones.** «Sin red, fs, shell, timers»: el lint **sí**
-   permite `setTimeout`/`setInterval` y los informa; `ctx.fs`, `ctx.shell` y `ctx.web` son el camino
-   soportado (lo prohibido es el global `fetch` y `Deno`/`process`). Un autor que crea el bullet se
-   autocensura capacidades legítimas y no aprende cuáles son peligrosas.
+   con el contrato y no hay nada que detecte que diverge —de hecho ya quedó atrás respecto de `D332`
+   (`entryPath`/`filePaths`, `buildId`, `try_extension`) y `D333` (`needs`). El
+   [README de ejemplos](../../examples/README.md) y [`docs/capacidades.md`](../../docs/capacidades.md#extensiones)
+   tienen más información, pero no son lo que el modelo lee.
+2. **Un bullet es falso en las dos direcciones.** «Sin red, fs, shell, timers»: el lint de
+   portabilidad (`checkSource`) **sí** permite `setTimeout`/`setInterval` y los servicios mediados
+   `ctx.fs`, `ctx.shell` y `ctx.web` son el camino soportado (lo prohibido son imports externos y
+   globals de host como `Deno`, `process` o `Bun`). Un autor que crea el bullet se autocensura
+   capacidades legítimas y no aprende la frontera real.
 3. **No hay catálogo.** Ni de claves inyectables por montaje, ni de su autoridad, ni de hooks, ni de
-   `ctx.artifact`, ni del segundo argumento de `apply`. El modelo tiene que adivinar, y un `inject`
-   equivocado no falla al escribir: falla al montar, después de instalar y recargar.
+   `ctx.artifact`, ni del segundo argumento de `apply`. El modelo tiene que adivinar, y aunque
+   `try_extension` (`D332`) ya permite ensayar antes de instalar, sin catálogo sigue probando a
+   ciegas.
 4. **No hay montajes.** `mount: "session"` y `mount: "profile"` cambian las instancias, las claves
-   visibles y cuándo se activa. La guía no los menciona, y `build_extension` ni siquiera acepta
-   `mode`
-   ([`extension-authoring.ts`](../../rorqual/src/capabilities/extension-authoring.ts#L133-L138)).
+   visibles y cuándo se activa. La guía no los menciona, y `build_extension` sigue sin aceptar
+   `mode` ([`extension-authoring.ts`](../../rorqual/src/capabilities/extension-authoring.ts)).
 5. **No hay límites ni diagnóstico.** Nada dice 64 KiB de fuente, 16 claves, 16 artefactos por
-   perfil, ni cómo leer un fallo de montaje (`unresolved`, `errors`, `extension.failed`).
+   perfil, cómo usar `try_extension` antes de instalar ni cómo leer un fallo de montaje
+   (`unresolved`, `errors`, `extension.failed`).
 
-El smoke abierto pasó con una tool sin `inputSchema`; el guiado necesitó un reintento porque el
-modelo perdió `provenance` al reenviar el manifiesto. Las dos cosas son señales distintas: la
-primera, que el listón del ejemplo es bajo; la segunda, que el handoff de un manifiesto de doce
-campos es frágil y la guía no lo cubre.
+El smoke abierto pasó con una tool sin `inputSchema`; el guiado necesitó un reintento porque en el
+flujo inline anterior el modelo perdió `provenance` al reenviar el manifiesto. `D332` eliminó esa
+fragilidad mecánica en el harness (ahora `build_extension` devuelve `buildId` e `install_extension`
+acepta `{ buildId }`, y `try_extension` avisa si falta `inputSchema`), pero la guía del smoke aún no
+explica ese flujo.
 
 ## 2. A quién le habla
 
@@ -173,24 +179,31 @@ objetivo es la portabilidad entre Deno, Node y Bun.
 
 ### 3.7 Ciclo de despliegue
 
-`build_extension` → `install_extension` → tarjeta → escritura → recarga. Cuándo se ve el efecto: al
-cerrar el run (sesión), en el siguiente arranque (`profile`, `mode`). Qué se aprueba: el `id@hash` y
-el plan. Qué no hay: HMR, recarga en caliente, despliegue sin perfil.
+Editar en el workspace (`write_file`/`edit_file`) → `build_extension` desde `entryPath`/`filePaths`
+(devuelve un `buildId` guardado en la caché de la sesión; el modo inline se conserva como respaldo)
+→ `try_extension` (ensayo en un árbol desechable sin escribir el perfil ni abrir aprobaciones) →
+`install_extension({ buildId })` → tarjeta (`purpose`, `needs` y `sourceDiff` si actualiza) →
+escritura → recarga (**D332–D333**). Cuándo se ve el efecto: al cerrar el run (sesión), en el
+siguiente arranque (`profile`, `mode`). Qué se aprueba: el `id@hash` y el plan. Qué no hay: HMR,
+recarga en caliente, despliegue sin perfil.
 
 ### 3.8 Diagnóstico
 
-Qué mirar cuando falla: `unresolved`, `errors` de `list_extensions`, el evento `extension.failed`, y
-el error de `install_extension` (`invalid_input`, `unsupported_link`, `unsupported_format`,
-`permission_denied`). La guía debe decir que un fallo de montaje se ve **después** de instalar, y
-que la corrección es reinstalar y recargar.
+Qué mirar antes y después de instalar: `try_extension` (`D332`) reporta estado de montaje,
+`registeredTools`, avisos por falta de `inputSchema`/descripción, logs de `ctx.log` y resultado de
+una invocación de prueba **antes** de pedir aprobación humana. Si falla el plan, `verifyScopes`
+nombra el ámbito donde vive una clave faltante y recuerda la regla de un solo nivel por extensión.
+Tras instalar, mirar `unresolved`, `errors` de `list_extensions`, el evento `extension.failed` y el
+error de `install_extension` (`invalid_input`, `unsupported_link`, `unsupported_format`,
+`permission_denied`).
 
 ### 3.9 Reglas de oro
 
 Diez bullets, no más. Por ejemplo: declara todo lo que usas; no uses `ctx.get` para saltarte
 `inject`; una tool sin `inputSchema` es una tool a ciegas; no guardes secretos en el fuente; no
 dependas del orden de montaje entre extensiones; valida la entrada de la tool; devuelve valores
-serializables; cierra lo que abras; prueba el caso vacío; pide ayuda con `list_extensions` antes de
-inventar una clave.
+serializables; cierra lo que abras; prueba el caso vacío con `try_extension`; pide ayuda con
+`list_extensions` antes de inventar una clave.
 
 ### 3.10 Referencia
 
@@ -213,14 +226,14 @@ Para que el prompt no vuelva a ser un literal con un bullet falso:
    `check:version`.
 4. **Listas sincronizadas con el lint.** Una prueba compara las etiquetas de rechazo del documento
    con `FORBIDDEN` de
-   [`extension-source.ts`](../../rorqual/src/capabilities/extension-source.ts#L43-L67); si el código
-   añade o quita una, la prueba falla.
+   [`extension-source.ts`](../../rorqual/src/capabilities/extension-source.ts); si el código añade o
+   quita una, la prueba falla.
 5. **Prueba de documento.** Cada ejemplo de §3.5 se construye con `staticBuilder` y se monta en un
    árbol falso, y se ejecuta su caso. Es el embrión del kit que D155 dejó fuera.
-6. **Honestidad del informe.** La guía explica `verified`/`declared`/`unverified` y qué **no**
-   detecta el escaneo, con el enlace a
-   [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) §2. Un autor que entiende el
-   informe declara `capabilities` con cuidado.
+6. **Honestidad de la tarjeta (`D333`).** El antiguo escaneo regex de capacidades fue retirado del
+   flujo de aprobación (`D333`); la guía debe explicar la confianza explícita in-process (sin
+   sandbox), cómo redactar `needs` en lenguaje claro y que el lint `checkSource` es solo de
+   portabilidad.
 7. **Presupuesto de contexto.** El documento entero debería caber en unos pocos miles de tokens; si
    crece, las tablas y los ejemplos van a un apéndice que la tool sirve por secciones.
 
@@ -228,16 +241,15 @@ Para que el prompt no vuelva a ser un literal con un bullet falso:
 
 ### 5.1 Qué hace el builder
 
-`staticBuilder.build(entrada)`
-([`extension-build.ts`](../../rorqual/src/capabilities/extension-build.ts#L138-L174)):
+`staticBuilder.build(entrada)` ([`extension-build.ts`](../../rorqual/src/capabilities/extension-build.ts)):
 
 1. rechaza `externals` (con `link: "inline"` no hay nada que resolver);
 2. lee el fuente con el tope del bundle;
-3. pasa el lint de portabilidad;
+3. pasa el lint de portabilidad (`checkSource`, con enmascarado de literales regex desde `D333`);
 4. **normaliza** el texto (sin espacios al final, con un único salto de cierre);
 5. valida el árbol (`mod.js` + `files`) con las mismas reglas que la instalación;
-6. calcula tres hashes: la raíz del árbol, el del `mod.js` y el del fuente;
-7. analiza el código y devuelve el informe de capacidades.
+6. calcula tres hashes: la raíz del árbol, el del `mod.js` y el del fuente (ya no ejecuta el
+   antiguo escaneo regex de capacidades, retirado en `D333`).
 
 No empaqueta, no transpila, no minifica y no inlinea dependencias: el «bundle» es el mismo texto
 normalizado. Por eso `staticBuilder` es sustituible por un bundler real sin cambiar el contrato
@@ -245,11 +257,13 @@ normalizado. Por eso `staticBuilder` es sustituible por un bundler real sin camb
 es decorativo.
 
 `build_extension` envuelve ese builder
-([`extension-authoring.ts`](../../rorqual/src/capabilities/extension-authoring.ts#L44-L97)): valida
-la entrada como fuente, construye, fusiona lo declarado con lo observado, arma el manifiesto con
-`format: "bundle"`, `link: "inline"`, `provenance { kind: "built" }` y `builtWith`, y valida la
-salida con el mismo lector que la instalación. Esa doble validación es la garantía de que lo que
-devuelve se puede instalar.
+([`extension-authoring.ts`](../../rorqual/src/capabilities/extension-authoring.ts)): acepta
+`entryPath` y `filePaths` leídos vía `ctx.fs` (o `entry`/`files` inline como respaldo), acepta el
+campo opcional `needs`, valida la entrada como fuente, construye, arma el manifiesto con
+`format: "bundle"`, `link: "inline"`, `provenance { kind: "built" }` y `builtWith`, valida la salida
+con el mismo lector que la instalación y la guarda en la caché de la sesión (`authoringBuilds`,
+devolviendo `buildId`, **D332**). Esa doble validación es la garantía de que lo que devuelve se
+puede probar con `try_extension` e instalar con `install_extension({ buildId })`.
 
 ### 5.2 Qué decir de los límites
 
@@ -315,8 +329,9 @@ después de un fallo son las dos métricas que dicen si el documento sirve.
 
 - [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13 fija el contrato de autoría y
   D155 el alcance; esta nota propone cómo se le cuenta al modelo, sin cambiar el modelo.
-- [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) §2 decide qué se puede prometer
-  sobre autoridad e informe; el §3.3 y el §4, punto 6, de este documento dependen de esa decisión.
+- **D332** y **D333** cerraron respectivamente el flujo por archivos (`entryPath`, `buildId`,
+  `try_extension`) y el camino A-1 (retiro del escaneo regex, tarjeta con `needs` y `sourceDiff`);
+  el histórico del análisis queda en [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md).
 - [`smoke-tests.md`](../smoke-tests.md): el smoke abierto pasa a leer el documento real; el guiado
   sigue midiendo el cableado.
 - **P49** y [`development-log.md`](../development-log.md) etapas 31–32: el eval y el registro de lo

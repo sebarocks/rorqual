@@ -4,16 +4,20 @@
 
 | Campo               | Valor                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------ |
-| Estado              | **Vigente.** Perfil, artefactos, descriptor, aprobación y recarga (M14); despliegue de perfil (M16.1). |
-| Ámbito              | Declaración, montaje, almacenamiento, artefacto, aprobación, recarga y autoría.                        |
-| Sujeto de confianza | El workspace para la autoridad (`roots`, `cwd`); el home del harness para el almacenamiento.           |
-| Contratos afectados | `ExtensionStore`, `ExtensionRecord`, `SessionStoreOptions.composition`, formato de sesión.             |
+| Estado              | **Vigente.** Perfil, artefactos, descriptor, aprobación y recarga (M14); despliegue de perfil (M16.1); autoría por archivos y aprobación A-1 (D332–D333). |
+| Ámbito              | Declaración, montaje, almacenamiento, artefacto, aprobación, recarga y autoría.                                                                           |
+| Sujeto de confianza | El workspace para la autoridad (`roots`, `cwd`); el home del harness para el almacenamiento.                                                              |
+| Contratos afectados | `ExtensionStore`, `ExtensionRecord`, `SessionStoreOptions.composition`, formato de sesión.                                                                |
 
-> **Despliegue de perfil (M16.1–M16.3).** La extensión es despliegue de perfil (D156): el perfil
-> declara y la sesión instancia. La generación, el snapshot y la declaración archivada se retiraron;
-> el §8 queda como registro de lo descartado. El manifiesto, la aprobación por `(perfil, id@hash)`,
-> las tools del agente, el builder con su análisis y la composición Creator con la recarga diferida
-> están hechos (M16.2–M16.4): ver [`fase-14-plan.md`](../dev-docs/archive/fase-14-plan.md).
+> **Despliegue de perfil (M16.1–M16.4, D332–D333).** La extensión es despliegue de perfil (D156):
+> el perfil declara y la sesión instancia. La generación, el snapshot y la declaración archivada se
+> retiraron; el §8 queda como registro de lo descartado. El manifiesto, la aprobación por
+> `(perfil, id@hash)`, las tools del agente, el builder y la composición Creator con recarga
+> diferida están hechos (M16.2–M16.4; ver [`fase-14-plan.md`](../dev-docs/archive/fase-14-plan.md)).
+> `D332` añadió autoría sobre archivos vía `ctx.fs` (`entryPath`/`filePaths`), caché de sesión
+> (`buildId`), ensayo seguro (`try_extension`) y diagnóstico de nivel único; `D333` retiró el
+> análisis regex de capacidades del flujo de aprobación en favor de explicación en lenguaje natural
+> (`needs`), diff compacto (`sourceDiff`) y aviso explícito de ejecución in-process sin sandbox.
 
 > **Una skill no es un artefacto de perfil (M24).** Las skills conformes a Agent Skills son datos
 > —texto y recursos en disco—, no módulos ESM que se despliegan y se aprueban por hash. Se descubren
@@ -446,19 +450,25 @@ su último cierre aprobado; si el destino declara extensiones y no tiene cierre,
 arrancarlo una vez. La retirada (`profile --remove`) sigue siendo la recuperación de un perfil cuyo
 plan quedó irresoluble.
 
-**Informe de capacidades.** La tarjeta de aprobación muestra qué observó el escaneo estático y con
-qué certeza (D160), porque el análisis es de texto y **no es exhaustivo**. Los tres estados son:
+**Tarjeta en lenguaje natural y diff (D333).** El antiguo escaneo estático regex de capacidades
+(`D160`: `verified`/`declared`/`unverified`) fue **retirado del flujo de aprobación y de las
+tarjetas nuevas** en `D333` porque no era un sandbox real y generaba falsa sensación de contención
+(sus helpers quedan `@deprecated` por compatibilidad; `P59` fue retirada). En su lugar, la tarjeta
+de aprobación muestra:
 
-| Estado       | Significado                                                                                              |
-| ------------ | -------------------------------------------------------------------------------------------------------- |
-| `verified`   | El escaneo **encontró** la capacidad. No prueba la ausencia: `fs: false (unverified)` no es «no usa fs». |
-| `declared`   | Lo afirmó el autor y el escaneo no lo observó.                                                           |
-| `unverified` | Ni observado ni declarado; incluye la ausencia que un escaneo de texto no puede probar.                  |
+- **Intención en lenguaje natural:** `purpose` y el campo opcional `needs` (hasta 400 caracteres)
+  declarados en el manifiesto.
+- **Diff compacto en actualizaciones (`sourceDiff`):** cuando `install_extension` actualiza un `id`
+  ya instalado con otra huella, la tarjeta adjunta `previousHash` y un diff acotado de `mod.js`
+  (máx. 36 líneas / 1 800 caracteres).
+- **Aviso explícito de ejecución sin sandbox:** la tarjeta aclara que el artefacto corre in-process
+  sin contención y que `consumes` es intención declarada. (Las aprobaciones históricas que ya
+  contengan `capabilitySummary` siguen siendo legibles en la presentación.)
 
 **`consumes` es intención, no un límite.** El artefacto corre **in-process** y `consumes` es la
 declaración de lo que inyecta, no un sandbox: puede alcanzar otras claves publicadas (por ejemplo
-`approval` o `prompt`) con `ctx.get`. La aprobación no contiene ese alcance; la contención es deuda
-(P28) y la tarjeta lo dice con esa frase.
+`approval` o `prompt`) con `ctx.get`. La aprobación no contiene ese alcance; la contención técnica
+real es deuda (**P28**) y la tarjeta lo dice con esa frase.
 
 ---
 
@@ -552,8 +562,8 @@ Lecturas del cuadro:
 4. La regla de declaración y montaje (sección 6).
 5. La regla de autoridad: las capacidades se usan por sus servicios; no se heredan privilegios.
 6. Que `consumes` es **intención**, no un límite: el artefacto corre in-process y puede alcanzar
-   otras claves publicadas con `ctx.get`. El informe de capacidades dice qué **observó** el escaneo,
-   no qué no hace: una ausencia queda `unverified`.
+   otras claves publicadas con `ctx.get`. La tarjeta muestra `purpose`, `needs` en lenguaje natural
+   y un `sourceDiff` al actualizar, sin escaneo regex de capacidades (**D333**).
 
 ### 13.2 Lo que el autor no necesita conocer
 
@@ -562,12 +572,13 @@ mecánica del bus. El autor consume un catálogo, no el planificador.
 
 ### 13.3 Verificación mecánica
 
-| Mecanismo               | Efecto                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------- |
-| Validación del `intent` | Un `inject` que no resuelve en el ámbito de montaje rechaza el registro con el servicio faltante. |
-| Pruebas del harness     | El artefacto se monta en una sesión real o en las pruebas; no hay kit de conformidad (D155).      |
-| Error explícito         | Lo que exige composición responde que es composición, no un fallo opaco.                          |
-| Rango de `harness`      | El descriptor declara compatibilidad; se valida al registrar.                                     |
+| Mecanismo               | Efecto                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Validación del `intent` | Un `inject` que no resuelve en el ámbito de montaje rechaza el registro nombrando la clave y, si vive en otro ámbito, el límite de nivel (**D332**). |
+| Ensayo en seco (`try_extension`) | Monta un `buildId` en un árbol desechable con `approval` cerrado y `fs` solo lectura antes de pedir aprobación (**D332**).          |
+| Pruebas del harness     | El artefacto se monta en una sesión real o en las pruebas; no hay kit de conformidad (D155).                                                |
+| Error explícito         | Lo que exige composición responde que es composición, no un fallo opaco.                                                                    |
+| Rango de `harness`      | El descriptor declara compatibilidad; se valida al registrar.                                                                               |
 
 ### 13.4 SDK de autoría
 
@@ -732,11 +743,15 @@ Orden derivado de las relaciones del modelo, no de preferencias.
 | Kit de conformidad y cargador de desarrollo      | **No objetivo (D155, M14.14)**                                |
 | Registro de generación, reproducción y recarga   | **Retirados en M16.1 (D158):** el perfil vigente es la verdad |
 | Manifiesto, aprobación por hash y tools          | **Hecho en M16.2:** validación, `DeploymentApproval` y tools  |
-| Builder y reporte de capacidades                 | **Hecho en M16.3:** `BuilderPort` y análisis con tres estados |
-| Composición Creator                              | **Hecho en M16.4:** `creator`, builder y recarga diferida     |
+| Builder y reporte de capacidades                 | **Hecho en M16.3:** `BuilderPort`; análisis regex retirado del flujo en **D333**         |
+| Composición Creator                              | **Hecho en M16.4:** `creator`, builder y recarga diferida                                |
+| Autoría sobre `ctx.fs`, `buildId` y `try_extension` | **Hecho en D332:** flujo por archivos, caché de sesión, dry-run y diagnóstico de nivel |
+| Tarjeta en lenguaje natural y `sourceDiff`       | **Hecho en D333:** `needs`, diff compacto al actualizar y retiro del análisis regex (`P59`) |
 
-No queda ningún bloqueo por decisión pendiente. Sigue pendiente la recolección de módulos que
-ninguna sesión referencia (P19), y el registro de paquetes en runtime queda reservado y rechazado.
+No queda ningún bloqueo por decisión pendiente. Siguen abiertas las deudas de paquetes con
+dependencias y lockfile (**P19**, [`mejoras/paquetes-extensiones.md`](mejoras/paquetes-extensiones.md))
+y el sellado transaccional ante carreras entre procesos (**P58**, [`deuda.md`](deuda.md)); el
+registro de paquetes en runtime queda reservado y rechazado.
 
 Este apéndice ordena solo trabajo de este modelo. La raíz del home, la cabecera de workspace y el
 modo local son precondiciones de M2 y M6 en

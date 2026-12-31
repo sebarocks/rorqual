@@ -1,26 +1,31 @@
 # Modos web y extensiones: paquetes, cierres y contrato de runtime
 
-| Campo        | Valor                                                                                                                                                                                                                                                                                                                  |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado       | **Hoja de ruta acordada (revisión 3).** `D317`–`D319` cerradas en `0.2.0`; `E1`–`E7`, `E9` quedan como arquitectura objetivo (ameritan `MINOR` sucesivos, sin número fijo) y se formalizan al abrir cada corte.                                                                                                        |
-| Origen       | [`instalacion-global.md`](../archive/instalacion-global.md) (los addons fallan distinto en cada runtime) y [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) (problemas A–D y §6, camino a paquetes).                                                                                                  |
-| Ámbito       | Salida de `0.2.0` (`D317`–`D319`), identidad por cierre, paquetes, contrato de runtime, autoridad declarada, bucle de autoría, assets, instalación global y XDG.                                                                                                                                                       |
-| Decisiones   | **Aceptadas para `0.2.0`:** `D317` (retira addons D312; web incluido en CLI), `D318` (`@rorqual/webui`), `D319` (XDG, formaliza E8). **Propuestas (ameritan `MINOR`):** E1–E7, E9 (revisan D210, D223 y **P19**).                                                                                                      |
-| Documentos   | [`modelo-extensiones.md`](../modelo-extensiones.md), [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md), [`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md), [`web-paquetes.md`](../web-paquetes.md), [`distribucion.md`](../distribucion.md), [`../decisiones.md`](../decisiones.md). |
-| Verificación | Plan y decisiones: no toca código. La evidencia de 0.1.1 está en §10; las puertas se escriben al abrir cada corte.                                                                                                                                                                                                     |
+| Campo        | Valor                                                                                                                                                                                                                                                                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado       | **Hoja de ruta acordada (revisión 3, sincronizada a `D333`).** `D317`–`D320`, `D330`, `D332`–`D333` cerradas; `E1`–`E3`, `E5`–`E6`, `E9` (y la visibilidad del cierre en tarjeta de `E4`) quedan como arquitectura objetivo (ameritan `MINOR` sucesivos, sin número fijo).                                                               |
+| Origen       | [`instalacion-global.md`](../archive/instalacion-global.md) (los addons fallan distinto en cada runtime) y [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) (problemas A–D y §6, camino a paquetes).                                                                                                                    |
+| Ámbito       | Salida de `0.2.0` (`D317`–`D319`), identidad por cierre, paquetes, contrato de runtime, autoridad declarada, bucle de autoría, assets, instalación global y XDG.                                                                                                                                                                         |
+| Decisiones   | **Cerradas:** `D317` (web incluido en CLI), `D318`/`D320`/`D330` (`@rorqual/webui`), `D319` (XDG, formaliza E8), `D332` (autoría sobre `ctx.fs`, `buildId` y `try_extension`, cierra núcleo de E7), `D333` (camino A-1 sin regex; reemplaza el análisis estático de E4). **Propuestas (ameritan `MINOR`):** E1–E3, E5–E6, E9 (`P19`). |
+| Documentos   | [`modelo-extensiones.md`](../modelo-extensiones.md), [`paquetes-extensiones.md`](paquetes-extensiones.md), [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md), [`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md), [`web-paquetes.md`](../web-paquetes.md), [`distribucion.md`](../distribucion.md), [`decisiones.md`](../decisiones.md). |
+| Verificación | Plan y decisiones: no toca código. La evidencia de 0.1.1 está en §10; las puertas se escriben al abrir cada corte.                                                                                                                                                                                                                       |
 
-> **Revisión 3 (2026-12-09): plan en tres entregas (`0.2.0` → `MINOR` de P19 → `MINOR` posterior de
-> E5).** La revisión 2 descartó correctamente bundlear el modo en un solo `mod.js` (rompe
-> `instanceof LauncherError`), pero acoplaba la solución inmediata de instalación global al
-> despliegue completo de paquetes (P19). Se acuerda separar ambos problemas:
+> **Revisión 3 (2026-12-09, actualizada tras `D330` y `D332`–`D333`): plan en tres entregas (`0.2.0`
+> → `MINOR` de P19 → `MINOR` posterior de E5).** La revisión 2 descartó correctamente bundlear el
+> modo en un solo `mod.js` (rompe `instanceof LauncherError`), pero acoplaba la solución inmediata
+> de instalación global al despliegue completo de paquetes (P19). Se acordó separar ambos problemas:
 >
-> - **`0.2.0` (`D317`–`D319`, aceptadas):** retirar los addons opcionales de D312 (no fueron
->   pensados para terceros), mover el cableado común de los modos web a `@rorqual/launcher`, dejar
+> - **`0.2.0` (`D317`–`D319`, cerradas):** retirar los addons opcionales de D312 (no fueron pensados
+>   para terceros), mover el cableado común de los modos web a `@rorqual/launcher`, dejar
 >   `@rorqual/web-basic` y `@rorqual/web-a2ui` como paquetes puros de assets incluidos directamente
->   en los arneses CLI, extraer `@rorqual/webui` y adoptar las raíces XDG antes de la distribución
->   ampliada. El SDK (`@rorqual/harness`) sigue libre de UI.
-> - **Un `MINOR` (P19 — motor de paquetes):** construir el sistema de extensiones a escala en tres
->   cortes independientes (E7+E4, E1+E2+E9, E3+E6), con un contrato `create(runtime)` acotado.
+>   en los arneses CLI, extraer `@rorqual/webui` (generalizado en `D320` y recortado a primitivas en
+>   `D330`) y adoptar las raíces XDG. El SDK (`@rorqual/harness`) sigue libre de UI.
+> - **Post-`0.3.0` (`D332`–`D333`, cerradas):** `D332` adelantó el bucle de autoría sobre `ctx.fs`
+>   (`entryPath`/`filePaths`, caché `buildId` y `try_extension`, núcleo de `E7`) y `D333` resolvió el
+>   eje A por el camino A-1 (retiro del escaneo regex, tarjeta con `needs` y `sourceDiff`, sin cerrar
+>   `ctx.get` como contención).
+> - **Un `MINOR` (P19 — motor de paquetes):** construir cierres, lockfile y contrato de runtime
+>   acotado (`E1`–`E3`, `E6`, `E9`, más la tarjeta de cierre de `E4`); el diseño de paquetes y el
+>   debate Opción A vs Opción B viven ahora en [`paquetes-extensiones.md`](paquetes-extensiones.md).
 >   Amerita un `MINOR` propio sin fijar número.
 > - **Un `MINOR` posterior (E5 — clientes web como cierres):** migrar `web-basic` y `web-a2ui` a
 >   cierres sobre el motor ya maduro de P19, una vez resuelta la UX de activación sin degradar
@@ -87,14 +92,15 @@ Requisitos que el modelo debe cumplir; no son preferencias de la UI:
 | R3 | Dependencias externas resueltas en autoría y cubiertas por la identidad; el runtime no resuelve ni sale a la red.            |
 | R4 | Assets como archivos del paquete; texto hoy, binarios cuando haga falta; servidos por el modo, sin tabla ni puerto del host. |
 | R5 | Composición de modo con `serve` y `http`; activación por perfil; sin addons ni auto-registro.                                |
-| R6 | La aprobación muestra el cierre completo, el contrato de runtime y el informe de capacidades, no solo un hash.               |
+| R6 | La aprobación muestra el cierre completo, el contrato de runtime y la intención/diff, no solo un hash.                       |
 | R7 | Instalación global en el home (XDG), independiente de npm, Bun o Deno.                                                       |
 | R8 | Bucle de autoría: construir desde el workspace, probar, instalar por identificador y ver diagnóstico.                        |
 | R9 | Un modo por arranque alcanza para un cliente web; no se exige multi-montaje para este caso.                                  |
 
 R2 y R3 son los que hoy no se pueden cumplir sin trampa. R1 y R4 chocan con el artefacto de un solo
-archivo. R6 y R8 chocan con la tarjeta y el bucle de autoría que describe
-[`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) §2 y §5.
+archivo. R8 quedó cubierto para artefactos de archivo único en `D332` (`entryPath`, `buildId`,
+`try_extension`); falta extenderlo a cierres de paquete (`P19`) junto con la visibilidad del cierre
+y del contrato de runtime en la tarjeta (R6).
 
 ---
 
@@ -103,13 +109,13 @@ archivo. R6 y R8 chocan con la tarjeta y el bucle de autoría que describe
 [`extensiones-en-escala.md`](../archive/extensiones-en-escala.md) separó cuatro problemas y un
 camino:
 
-| Eje | Problema                                                        | Estado actual (`0.1.1`)                                                                | Qué hay que decidir                                                                      |
-| --- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| A   | La autoridad declarada no es un límite; el informe puede mentir | A-lite implementado; `ctx.get` abierto                                                 | `consumes` como límite, cierre de `ctx.get` y contrato de runtime acotado (`MINOR` P19). |
-| B   | La composición es de un solo montaje y un solo modo             | Fuera de este alcance                                                                  | Un modo por arranque alcanza; el multi-montaje queda para después.                       |
-| C   | Un despliegue irresoluble puede dejar el perfil sin arranque    | **Implementado** ([`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md)) | Resuelto (C1–C5); solo queda la carrera entre procesos (**P58**).                        |
-| D   | El bucle de autoría no escala                                   | Abierto                                                                                | Construir desde el workspace, `try`, install por identificador (`MINOR` P19).            |
-| §6  | El camino a paquetes: cierre, lockfile, identidad               | Abierto (**P19**)                                                                      | Adoptarlo como motor de extensiones en un `MINOR` y migrar web en un `MINOR` posterior.  |
+| Eje | Problema                                                        | Estado vigente                                                                                      | Qué queda por decidir                                                                        |
+| --- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| A   | La autoridad declarada no es un límite; el informe puede mentir | **Resuelto por A-1 (`D333`):** retiro del escaneo regex, tarjeta con `needs` + `sourceDiff` y aviso in-process (`P59` retirada) | Acotar el contrato `create(runtime)` y mostrar el cierre en la tarjeta (`MINOR` P19); aislamiento real en **P28**. |
+| B   | La composición es de un solo montaje y un solo modo             | **Cerrado con diagnóstico de nivel único (`D332`)**                                                 | Un modo por arranque alcanza; multi-montaje sigue fuera de alcance.                          |
+| C   | Un despliegue irresoluble puede dejar el perfil sin arranque    | **Implementado** ([`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md))              | Resuelto (C1–C5); solo queda la carrera entre procesos (**P58**).                            |
+| D   | El bucle de autoría no escala                                   | **Implementado para archivo único (`D332`):** `ctx.fs`, `buildId`, `try_extension`                  | Extender el builder a cierres multi-archivo y dependencias (**P19**).                        |
+| §6  | El camino a paquetes: cierre, lockfile, identidad               | Abierto (**P19**, [`paquetes-extensiones.md`](paquetes-extensiones.md))                             | Adoptarlo como motor de extensiones en un `MINOR` y migrar web en un `MINOR` posterior.      |
 
 ### 3.1 Lo que el estudio ya dejó dicho
 
@@ -125,7 +131,7 @@ No hay que reabrir las conclusiones del estudio; hay que aplicarlas:
 - **El store gana un objeto de cierre** y la recolección pasa a cubrirlo (**P19**).
 - **El manifiesto y el índice guardan la huella del cierre**, no solo la raíz del árbol.
 
-### 3.2 Lo que el estudio no resolvió para web
+### 3.2 Lo que sigue abierto para web
 
 - **El contrato de runtime no está en §6.** Un paquete puede resolver sus dependencias, pero el
   harness y el lanzador **son el host**: no se resuelven como un paquete más. Si se copian, se rompe
@@ -133,11 +139,12 @@ No hay que reabrir las conclusiones del estudio; hay que aplicarlas:
   pieza nueva que este documento pone sobre la mesa.
 - **Los assets no están en §6.** Un paquete puede tener archivos, pero el modo necesita leerlos.
   `ctx.artifact` existe para componentes de artefacto, no para la `Composition` de un modo.
-- **La autoridad no está resuelta.** El estudio propone opciones (cerrar `ctx.get`, análisis
-  conservador, claves por autoridad), pero no decide. Un modo web importa el harness entero; la
-  tarjeta no puede seguir mostrando solo `consumes`.
-- **El bucle de autoría sigue abierto.** Construir desde el workspace, `try` e install por id son
-  propuestas del estudio, no contrato.
+- **La visibilidad del cierre y del contrato de runtime.** `D333` resolvió el eje A para artefactos
+  simples (retiro del regex + `needs`/`sourceDiff`), pero un modo web con cierre necesita que la
+  tarjeta muestre además el cierre, el lockfile y el contrato de runtime acotado (`create(runtime)`).
+- **El bucle de autoría sobre cierres.** `D332` cerró `entryPath`, `buildId` y `try_extension` para
+  artefactos de archivo único; queda extender el builder para resolver dependencias y armar cierres
+  ([`paquetes-extensiones.md`](paquetes-extensiones.md)).
 
 ---
 
@@ -226,34 +233,39 @@ valor, A es el fallback, pero exige un cargador por runtime. C no vuelve.
 - Un asset binario no entra todavía; `format: "tree"`/`wasm` sigue reservado (**P28**). La UI actual
   es texto.
 
-### 4.5 Autoridad
+### 4.5 Autoridad y tarjeta del cierre
 
 Un cierre puede ser grande; la tarjeta no puede seguir siendo un hash con una lista de claves.
 
-- **`consumes` como límite.** El contrato de runtime se acota a lo declarado; `ctx.get` deja de
-  resolver claves no declaradas en el contexto del artefacto (opción A.3 del estudio). Es un cambio
-  de contrato: las extensiones que hoy leen de más fallan cerrado.
-- **Contrato visible.** La tarjeta muestra `id@fingerprint`, el contrato de runtime y su versión,
-  los árboles del cierre, el lockfile y el informe de capacidades. La persona aprueba el cierre, no
-  un módulo suelto.
-- **Claves por autoridad.** `approval`, `prompt` y `session` no son datos: si el contrato las
-  expone, se muestran como puertas, no como servicios. El catálogo de claves con autoridad es deuda
-  del modelo (estudio A).
-- **Informe conservador.** Un análisis que no puede probar la ausencia deja `unverified`; lo
-  observado no sobrescribe lo declarado cuando el escaneo es parcial (estudio A).
+- **Confianza explícita sin escaneo regex (`D333`).** Para artefactos in-process se adoptó el
+  camino A-1: se retiró el antiguo escaneo regex de capacidades y se descartó cerrar `ctx.get` como
+  «contención» (solo sería higiene de dependencias, no un sandbox real; la contención técnica real
+  vive en **P28**). La tarjeta ya muestra `purpose`, `needs` en lenguaje natural, `sourceDiff` en
+  actualizaciones y el aviso explícito de ejecución sin sandbox.
+- **Contrato de runtime acotado y visible (`E3` + `E4`).** Al pasar a cierres con dependencias y
+  `create(runtime)`, el contrato de runtime se acota a la superficie declarada y la tarjeta muestra
+  `id@fingerprint`, el contrato de runtime y su versión, los árboles del cierre y el lockfile. La
+  persona aprueba el cierre completo, no un módulo suelto.
+- **Claves con autoridad.** `approval`, `prompt` y `session` no son datos: si un cierre las pide o
+  el contrato las expone, conviene destacarlas en la tarjeta como puertas de autoridad.
 
 ### 4.6 Autoría
 
-Un cliente web se escribe en módulos y se construye; no se reemite como blob.
+Un cliente web se escribe en módulos y se construye; no se reemite como blob. `D332` ya implementó
+el núcleo de este bucle para artefactos de archivo único (`creatorComposition`):
 
-- **Build desde el workspace.** La fuente y los assets viven en archivos; el builder recibe una
-  ruta, resuelve dependencias, arma el cierre y devuelve un identificador de build.
-- **`try`.** Monta el candidato en un árbol desechable y ejecuta; no escribe el perfil ni aprueba.
-- **Install por identificador.** El cierre ya resuelto se instala; no se reenvía el fuente completo.
-- **Diagnóstico.** La extensión tiene un canal de log y `list_extensions` puede mostrar su estado;
-  el estudio D lo deja como propuesta.
+- **Build desde el workspace (`D332`, extender en `P19`).** `build_extension` ya acepta
+  `entryPath`/`filePaths` vía `ctx.fs` y devuelve un `buildId` de sesión; falta extender el builder
+  para resolver dependencias externas y armar el cierre ([`paquetes-extensiones.md`](paquetes-extensiones.md)).
+- **`try_extension` (`D332`).** Ya monta el `buildId` candidato en un árbol desechable con
+  `approval` cerrado, `fs` en solo lectura y `ctx.log` acotado; no escribe el perfil ni aprueba.
+- **Install por identificador (`D332`).** `install_extension` ya acepta `{ buildId }` sin reenviar
+  el fuente completo.
+- **Diagnóstico (`D332`).** `try_extension` devuelve `registeredTools`, avisos, resultado y logs de
+  `ctx.log`; `verifyScopes` informa el límite de nivel único cuando una clave vive en otro ámbito.
 
-Esto es lo que hace viable desarrollar `web-basic` y `web-a2ui` dentro del sistema, no fuera.
+Extender este bucle a cierres multi-archivo es lo que hace viable desarrollar `web-basic` y
+`web-a2ui` dentro del sistema, no fuera.
 
 ### 4.7 Distribución e instalación
 
@@ -334,16 +346,20 @@ El bundle de 59 KB puede quedar como formato de compatibilidad de artefactos peq
 
 ## 6. Compatibilidad, versiones y migración
 
-- **`0.2.0` (`D317`–`D319`).** Reemplaza D312: se retiran los addons opcionales directamente sin
-  ventana de deprecación (no eran superficie pública para terceros), con aviso en `CHANGELOG.md` y
-  `docs/versiones.md`. `@rorqual/webui` entra como paquete nuevo; el home XDG adopta `~/.rorqual`
-  con aviso y ofrece migración explícita. El formato de sesión no cambia.
-- **Motor de paquetes (P19 — `E1`–`E4`, `E6`, `E7`, `E9`, amerita un `MINOR`).** Revisa D210, D223 y
-  cierra P19: la identidad pasa al `fingerprint` del cierre; `link: "resolved"` pasa a ser el modo
-  de paquete; `ctx.get` queda acotado a `consumes` en el contexto del artefacto. Un árbol simple sin
-  dependencias sigue siendo un cierre de un árbol (si el `fingerprint` coincide con la raíz, la
-  declaración y la aprobación se conservan). Las extensiones que lean claves no declaradas con
-  `ctx.get` fallan cerrado con aviso en ese `MINOR`.
+- **`0.2.0` (`D317`–`D319`, cerradas).** Reemplaza D312: se retiran los addons opcionales
+  directamente sin ventana de deprecación (no eran superficie pública para terceros), con aviso en
+  `CHANGELOG.md` y `docs/versiones.md`. `@rorqual/webui` entra como paquete nuevo (generalizado en
+  `D320` y recortado a primitivas mínimas en `D330`); el home XDG adopta `~/.rorqual` con aviso y
+  ofrece migración explícita. El formato de sesión no cambia.
+- **Post-`0.3.0` (`D332`–`D333`, cerradas).** Aditivo en `@rorqual/harness`: `build_extension` añade
+  `entryPath`/`filePaths` y `buildId` de sesión, `try_extension` ofrece ensayo en seco y la tarjeta
+  de aprobación adopta el camino A-1 (`needs`, `sourceDiff`, aviso explícito sin sandbox),
+  deprecando los helpers del escaneo regex sin romper formatos persistentes.
+- **Motor de paquetes (P19 — `E1`–`E3`, `E4` sobre cierre, `E6`, `E9`, amerita un `MINOR`).**
+  Revisa D210, D223 y cierra P19: la identidad pasa al `fingerprint` del cierre y `link: "resolved"`
+  (o el esquema decidido en [`paquetes-extensiones.md`](paquetes-extensiones.md)) cubre paquetes con
+  dependencias. Un árbol simple sin dependencias sigue siendo un cierre de un árbol (si el
+  `fingerprint` coincide con la raíz, la declaración y la aprobación se conservan).
 - **Migración de clientes web (`E5`, amerita un `MINOR` posterior).** Migra `web-basic` y `web-a2ui`
   a cierres sobre el motor ya estable de P19, con transición documentada para usuarios previos.
 
@@ -351,16 +367,24 @@ El bundle de 59 KB puede quedar como formato de compatibilidad de artefactos peq
 
 ## 7. Decisiones y secuencia de releases
 
-Las decisiones de `0.2.0` ya están aceptadas en [`decisiones.md`](../decisiones.md) como
-`D317`–`D319`. Las propuestas `E1`–`E7` y `E9` se formalizan en [`decisiones.md`](../decisiones.md)
-al abrir cada corte (máximo cinco decisiones por corte) en los `MINOR` correspondientes.
+Las decisiones de `0.2.0` (`D317`–`D319`), `@rorqual/webui` (`D320`, `D330`) y el núcleo de
+autoría/aprobación A-1 (`D332`–`D333`) ya están cerradas en [`decisiones.md`](../decisiones.md). Las
+propuestas restantes (`E1`–`E3`, `E5`–`E6`, `E9` y la parte de cierre de `E4`) se formalizan al abrir
+cada corte en los `MINOR` correspondientes.
 
 - **`D317` (cerrada, `0.2.0`).** Clientes web incluidos en los arneses CLI como paquetes puros de
   assets; retirada directa de los addons de D312 (`discoverAddons`, `WEB_ADDON_SPECS`, `WebAddon`,
   `mergeModes`, `modeHints`) y unificación del modo web en `@rorqual/launcher`.
-- **`D318` (cerrada, `0.2.0`).** `@rorqual/webui` reúne los assets compartidos de `/lib/*`.
-- **`D319` (aceptada, `0.2.0`, formaliza E8).** Raíces XDG Base Directory con `RORQUAL_HOME` como
+- **`D318` (cerrada, `0.2.0`), `D320` (cerrada, `0.2.2`) y `D330` (cerrada, `0.3.0`).**
+  `@rorqual/webui` como base compartida por capas, recortada finalmente a primitivas mínimas,
+  sistema de diseño/temas v2, cliente headless y Markdown opt-in ([`webui.md`](webui.md)).
+- **`D319` (cerrada, `0.2.0`, formaliza E8).** Raíces XDG Base Directory con `RORQUAL_HOME` como
   override, adopción de `~/.rorqual` con aviso y migración explícita.
+- **`D332` (cerrada, post-`0.3.0`, núcleo de E7).** Flujo de autoría sobre `ctx.fs` (`entryPath` /
+  `filePaths`), caché de sesión (`buildId`), `try_extension` y diagnóstico de nivel único.
+- **`D333` (cerrada, post-`0.3.0`, redefine E4 por A-1).** Retiro del análisis regex de capacidades
+  (`P59` retirada), tarjeta con `needs` y `sourceDiff` y aviso explícito de ejecución in-process sin
+  sandbox.
 
 **E1 · La unidad de identidad es el cierre, no el árbol.** La aprobación cubre `id@fingerprint`; el
 store guarda árboles + lockfile + contrato de runtime; la recolección recorre cierres.
@@ -373,9 +397,11 @@ relativos y dependencias; el build produce el cierre; el install no resuelve ni 
 expone 20 internos crudos del carrier). Alternativa: módulos provistos con cargador por runtime. Se
 descarta la copia bundleada.
 
-**E4 · `consumes` es límite y la tarjeta muestra el cierre.** `ctx.get` no resuelve claves no
-declaradas en el contexto derivado del artefacto; la tarjeta muestra cierre, contrato y capacidades.
-Es la opción A.3 del estudio.
+**E4 · La tarjeta muestra el cierre y el contrato de runtime (redefinida por `D333`).** La parte de
+análisis estático y el cierre de `ctx.get` como «contención» quedaron descartados en `D333` (camino
+A-1; contención real en `P28`). Para paquetes y cierres, E4 se limita a mostrar en la tarjeta el
+cierre (`id@fingerprint`, árboles, lockfile) y el contrato de runtime acotado (`E3`), destacando las
+claves con autoridad.
 
 **E5 · Los clientes web migran a paquetes de cierre de modo (`MINOR` posterior).** Sobre el motor de
 P19, `web-basic` y `web-a2ui` pasan a cierres sin degradar la UX de `rorqual web-basic` lograda en
@@ -384,10 +410,11 @@ P19, `web-basic` y `web-a2ui` pasan a cierres sin degradar la UX de `rorqual web
 **E6 · Assets en el cierre y `ctx.artifact` en modos.** El modo lee sus archivos del árbol y monta
 sus rutas; se retiran el puerto `assets`, `createAssetHandler` y la tabla `WebAsset` del arnés.
 
-**E7 · Bucle de autoría: workspace, build, `try`, install por id, log.** El fuente no se reemite; el
-efecto se prueba antes de instalar.
+**E7 · Bucle de autoría sobre cierres (núcleo cerrado en `D332`).** `entryPath`, `buildId`,
+`try_extension` y `ctx.log` ya existen para artefactos de archivo único; queda extender `build` a
+cierres multi-archivo y dependencias en `P19`.
 
-**E8 · XDG con home heredado adoptado.** Formalizada como **`D319`** (`aceptada` para `0.2.0`).
+**E8 · XDG con home heredado adoptado.** Formalizada y cerrada como **`D319`** (`0.2.0`).
 
 **E9 · Fetch y install separados, aprobación sobre el cierre.** El registro se consulta en `fetch`;
 el install verifica y escribe con aprobación. Si se unifican en un comando de CLI, la tarjeta
@@ -397,13 +424,13 @@ Secuencia acordada por release y corte (≤ 5 decisiones por corte):
 
 | Release           | Corte | Contenido / Decisiones                                                                                                                                                     |
 | ----------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0.2.0`           | 1     | `D317` — Opción 1: retirar addons, modo web en `launcher`, web puro de assets incluido en CLI                                                                              |
-| `0.2.0`           | 2     | `D318` — `@rorqual/webui` compartido, fin de la copia `/lib/*`                                                                                                             |
-| `0.2.0`           | 3     | `D319` (E8) — XDG + guías de usuario (`docs/uso*.md`, `docs/versiones.md`) y smoke global                                                                                  |
-| `MINOR` (P19)     | 4     | E7, E4 — bucle de autoría (workspace, build id, `try`, log) + cerrar `ctx.get` en artefactos                                                                               |
-| `MINOR` (P19)     | 5     | E1, E2, E9 — cierres, lockfile, store + GC, `fetch` y `install` separados                                                                                                  |
+| `0.2.0`           | 1     | `D317` (cerrada) — retirar addons, modo web en `launcher`, web puro de assets incluido en CLI                                                                              |
+| `0.2.0`           | 2     | `D318` (cerrada) — `@rorqual/webui` compartido, fin de la copia `/lib/*`                                                                                                   |
+| `0.2.0`           | 3     | `D319` / E8 (cerrada) — XDG + guías de usuario (`docs/uso*.md`, `docs/versiones.md`) y smoke global                                                                        |
+| `0.2.2` / `0.3.0` | —     | `D320`, `D330` (cerradas) — `@rorqual/webui` en capas con subpaths tipados y recorte a primitivas mínimas                                                                  |
+| post-`0.3.0`      | 4     | `D332`, `D333` (cerradas) — núcleo de E7 (workspace, `buildId`, `try_extension`, `ctx.log`) y camino A-1 (`needs`, `sourceDiff`, sin regex)                                |
+| `MINOR` (P19)     | 5     | E1, E2, E9, E4 (tarjeta de cierre) y extensión de E7 — cierres, lockfile, store + GC, `fetch` e `install` separados ([`paquetes-extensiones.md`](paquetes-extensiones.md)) |
 | `MINOR` (P19)     | 6     | E3, E6 — contrato `create(runtime)` acotado + `ctx.artifact` en modos                                                                                                      |
-| `0.2.x`           | —     | `D320` — `@rorqual/webui` generalizado en capas (headless, design system, widgets, markdown opt-in) y subpaths tipados (`./client`, `./themes`, `./markdown`, `./widgets`) |
 | `MINOR` posterior | 7     | E5 — migración de `web-basic` y `web-a2ui` a cierres + UX de activación sin fricción                                                                                       |
 
 ---
@@ -415,22 +442,25 @@ Secuencia acordada por release y corte (≤ 5 decisiones por corte):
    (errores, helpers de modo web, utilidades estables) sin exponer internos del carrier.
 2. **Cierre (E1, `MINOR` P19).** ¿Cómo se serializa (manifiesto JSON + árboles, o un archivo de
    cierre)? ¿Qué tope total tiene? Se recomienda incluir la versión/rango del contrato de runtime en
-   el `fingerprint`.
+   el `fingerprint`. (Ver también `PK1`–`PK5` en [`paquetes-extensiones.md`](paquetes-extensiones.md).)
 3. **`format`/`link` (E2, `MINOR` P19).** ¿Un cierre de paquete es `format: "bundle"`,
    `format: "tree"` o un valor nuevo? ¿`link: "resolved"` cubre el paquete o solo la resolución de
    dependencias?
 4. **Fetch (E9, `MINOR` P19).** Mantener `fetch` e `install` separados en el contrato; decidir si el
    CLI ofrece un atajo que haga `fetch` → tarjeta del cierre resuelto → `install` sin romper §6.5.
-5. **Autoridad (E4, `MINOR` P19).** Cómo clasificar `approval`, `prompt` y `session` en la tarjeta
-   al cerrar `ctx.get` en el contexto del artefacto.
+5. **Visibilidad del cierre y claves con autoridad (E4, `MINOR` P19).** Tras `D333` (camino A-1, sin
+   escaneo regex ni cierre de `ctx.get` como contención), queda definir cómo presentar en la tarjeta
+   el cierre, el lockfile, el contrato `create(runtime)` y las claves de autoridad (`approval`,
+   `prompt`, `session`).
 6. **Multi-montaje (B).** Un modo web no lo necesita (y el backend A2UI vive en `launcher/`), pero
-   una integración con daemon y tools sí. Queda fuera de esta hoja de ruta.
+   una integración con daemon y tools sí. Queda fuera de esta hoja de ruta (`D332` cerró el
+   diagnóstico de nivel único).
 7. **Atomicidad (C).** **Resuelta en `0.1.0`** por
    [`plan-extensiones-0.1.0.md`](../archive/plan-extensiones-0.1.0.md) (C1–C5: el plan irresoluble
    se rechaza antes de escribir). Solo queda la carrera entre procesos (**P58**).
-8. **Compatibilidad.** Los addons de `0.1.x` se retiran directamente en `0.2.0` (`D317`); para el
-   `MINOR` de P19 queda decidir el aviso sobre extensiones existentes que lean claves no declaradas
-   con `ctx.get`.
+8. **Compatibilidad.** Los addons de `0.1.x` se retiraron en `0.2.0` (`D317`); al adoptar paquetes
+   en `P19` queda verificar que los artefactos simples existentes conserven compatibilidad como
+   cierres de un solo árbol.
 9. **Assets binarios.** ¿Entran con `format: "tree"`/`wasm` (P28) o el cliente web se queda en
    texto?
 10. **Windows y macOS (D319, `0.2.0`).** Validar con smoke las raíces `%APPDATA%`/`%LOCALAPPDATA%` y
@@ -445,22 +475,22 @@ Secuencia acordada por release y corte (≤ 5 decisiones por corte):
 
 ## 9. Deuda que este cambio toca
 
-- **P19 · Paquetes, lockfile y cierre.** Deja de ser deuda lejana: es el camino. Condición de
-  cierre: un paquete con dependencias se instala desde un cierre resuelto, la aprobación cubre el
-  fingerprint y la recolección lo respeta.
-- **P28 · Contención y artefactos binarios.** Un cliente web con imágenes o fuentes lo necesita. No
-  entra en el primer corte.
-- **`@rorqual/webui`.** La copia de `/lib/*` y de `themes.css` quedó cerrada en `D318`, y `D320`
-  adelantó la generalización del paquete en capas ortogonales con subpaths tipados (`./client`,
-  `./themes`, `./markdown`, `./widgets`), `tokens.css`, `kit.css` y `createSessionController`
-  ([`webui.md`](webui.md)). Queda pendiente integrarlo como dependencia de cierre en un `MINOR`
-  posterior.
-- **Autoridad de claves.** El catálogo de claves con autoridad (`approval`, `prompt`, `session`) es
-  deuda del estudio A; un modo web la hace visible.
+- **P19 · Paquetes, lockfile y cierre.** Deja de ser deuda lejana: es el camino
+  ([`paquetes-extensiones.md`](paquetes-extensiones.md)). Condición de cierre: un paquete con
+  dependencias se instala desde un cierre resuelto, la aprobación cubre el fingerprint y la
+  recolección lo respeta.
+- **P28 · Contención y artefactos binarios.** Aislamiento real in-process (WASM) y soporte binario.
+  No entra en el primer corte.
+- **`@rorqual/webui`.** La copia de `/lib/*` y de `themes.css` quedó cerrada en `D318`, `D320`
+  generalizó el paquete en capas ortogonales con subpaths tipados y `D330` lo recortó a primitivas
+  mínimas ([`webui.md`](webui.md)). Queda pendiente integrarlo como dependencia de cierre en un
+  `MINOR` posterior.
+- **Autoridad y tarjeta.** `D333` cerró el eje A para artefactos simples (camino A-1, `P59`
+  retirada); queda extender la tarjeta para mostrar cierres y contrato `create(runtime)` en `P19`.
 - **Firma y procedencia.** El checksum verifica integridad, no autoría. Condición de cierre:
   procedencia verificable de extremo a extremo.
-- **Bucle de autoría.** `try`, build desde ruta, install por id y logs son propuestas del estudio D;
-  este documento las adopta como requisito, no las implementa.
+- **Bucle de autoría.** `D332` cerró `entryPath`, `buildId`, `try_extension` y `ctx.log` para
+  artefactos de archivo único; queda extender `build` a cierres multi-archivo en `P19`.
 
 ---
 

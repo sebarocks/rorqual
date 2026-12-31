@@ -214,6 +214,7 @@ La documentación de usuario está en [`docs/`](docs/README.md):
 ```bash
 deno task test                    # suite
 deno task verify                  # type-check, contratos y suites
+deno task verify:ci               # secuencia completa de CI (verify + build:npm + dry-run)
 deno task check:no-host           # el núcleo no nombra un host
 deno fmt --check && deno lint
 ```
